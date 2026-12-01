@@ -5,23 +5,43 @@
 ## 全流程：如何配合 LLM Agent 使用
 
 ```mermaid
-flowchart LR
-    Caller["外层开发者 / 编码 Agent"] -->|"1. 准备 task.json，执行 gepa run"| Pool["帕累托候选池 (gepa-core)"]
-    Caller -.->|"随时查看或停止 (gepa status / stop)"| RunDir["runs/目录 (checkpoint.json + best/)"]
+flowchart TD
+    Start["新任务：用 GEPA 进化 Prompt 或代码"] --> InitA["0a. 立项准备（外层开发者 / 编码 Agent）<br/>定好三要素：① 初始种子 P0  ② 样本集 Train/Val  ③ 评估脚本或验收命令"]
+    InitA --> InitB["0b. Init 测基线（gepa run --budget 0）<br/>用 P0 跑完整 Val 集测出初始 score，写入帕累托池生成 #0 号祖先"]
+    InitB --> Step1
 
-    subgraph Loop ["gepa 内部单轮进化"]
-        Pool -->|"2. 选出父代候选"| Eval["评估器 (gepa-eval)"]
-        Eval -->|"command_json: 驱动被测 LLM Agent 解题"| TargetAgent["被测 LLM Agent / 评测脚本"]
-        Eval -->|"shell_check: 写入隔离目录编译测速"| TargetFile["源码 / GPU Kernel 评测"]
-        TargetAgent -->|"返回 score + 报错轨迹"| Reflect["反思大模型 (gepa-reflect)"]
-        TargetFile -->|"返回 GEPA_SCORE(S) + 输出"| Reflect
-        Lineage["全量谱系记忆 (失败 Diff / 最优分支)"] --> Reflect
-        Reflect -->|"3. 生成新候选 (自动拦截重复)"| Gate{"训练集得分达标?"}
-        Gate -->|"是: 全量验证并落盘"| Pool
+    subgraph Loop ["阶段 1..N：gepa 内部单轮进化闭环（随时可 gepa status / stop）"]
+        Step1["1. 选父代 & 抽题（gepa-core）<br/>从帕累托池加权挑出父代 P + 抽出本轮小批量样本（Minibatch）"]
+        Step2["2. 父代试跑（gepa-eval）<br/>驱动被测 Agent 或隔离编译测速 → 得 before 分 + 报错日志"]
+        Step3["3. 反思改写（gepa-reflect + Lineage）<br/>拼装翻车轨迹 + 历史失败/最优分支 Diff → 反思 LLM 生成新候选 P'"]
+        Step4["4. 子代复测（gepa-eval）<br/>拿新候选 P' 重跑同一批样本 → 得 after 分"]
+        Gate{"5. 门控判分<br/>after > before ?"}
+        Reject["淘汰：不进帕累托池<br/>失败 Diff 记入 lineage.json 防重踩坑"]
+        Accept["晋级：跑完整 Val 集算总账<br/>更新多维帕累托池，原子落盘 checkpoint.json 与 best/"]
+
+        Step1 --> Step2 --> Step3 --> Step4 --> Gate
+        Gate -- "否（未涨分）" --> Reject
+        Gate -- "是（涨分）" --> Accept
     end
 
-    Pool -->|"4. 产出最优文本"| RunDir
-    RunDir -->|"取走 best/*.txt"| Caller
+    Reject --> CheckStop{"达到预算或目标分?"}
+    Accept --> CheckStop
+    CheckStop -- "否（继续下一轮）" --> Step1
+    CheckStop -- "是（收敛交付）" --> Done["输出最优产物 runs/目录/best/*.txt 与 summary.json"]
+
+    classDef init fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px;
+    classDef core fill:#F8FAFC,stroke:#475569,color:#0F172A,stroke-width:1.5px;
+    classDef eval fill:#ECFEFF,stroke:#0891B2,color:#164E63,stroke-width:1.5px;
+    classDef reflect fill:#FAF5FF,stroke:#9333EA,color:#581C87,stroke-width:1.5px;
+    classDef pass fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px;
+    classDef rej fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.5px;
+
+    class Start,Step1,Gate,CheckStop core;
+    class InitA,InitB init;
+    class Step2,Step4 eval;
+    class Step3 reflect;
+    class Accept,Done pass;
+    class Reject rej;
 ```
 
 - 让你的编码 Agent 自动接管配置与调优：[Agent.md](Agent.md)
