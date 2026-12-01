@@ -188,6 +188,7 @@ flowchart TD
    - Workspace 中为 `serde_json` 开启了 `preserve_order`（底层 `IndexMap`），使评估器返回的 `side_info` 键序在渲染成 Markdown 时保持原样，不会因哈希/字母重排破坏提示词一致性。
    - `hide_keys` 在渲染阶段过滤敏感字段（`multi` 模式默认屏蔽 `expected`、`Expected answer`、`answer`）。
    - `fence_for` 动态计算候选文本中的最长连续反引号长度，外层围栏自动取 `max_run + 1`（例如正文含 ```` ``` ```` 时外层自动升级为 ````` ```` `````），并在多组件模式下将其余组件以只读上下文一并展示。
+   - 支持 `reflector.skills`（加载外部参考文档或 `SKILL.md` 目录，仅展示给反思模型查表，不混入被测候选）、`reflector.additional_instructions`（追加改写纪律）与 `reflector.max_chars`（超出上限时自动重问压缩，绝不暴力截断）。
 2. **推理模型兼容与嵌套代码块提取（`extract.rs`）**：
    - `strip_thinking` 先剥离 Qwen3 / DeepSeek-R1 等模型输出的 `<think>...</think>` 块（未闭合标签保守保留原文，防止误删），避免提取到推理草稿中的代码片段。
    - `extract_code_block` 优先匹配 4+ 反引号外层围栏；若为常规三反引号围栏，则提取**第一个开围栏到最后一个闭围栏**之间的内容，确保 Markdown 提示词正文里自带的示例代码块不会被提前截断。
@@ -205,10 +206,10 @@ flowchart TD
 
 相关源码：[ditto-cli/src/schema.rs](ditto-cli/src/schema.rs)、[legacy.rs](ditto-cli/src/legacy.rs)、[runner.rs](ditto-cli/src/runner.rs)、[main.rs](ditto-cli/src/main.rs)。
 
-1. **完全可恢复的确定性状态**：
+1. **完全可恢复的确定性状态与安全 Task Modify 续跑**：
    - `ditto_core::rng::Rng` 内置可序列化的 `SplitMix64` 状态机，`State` 全量采用 `BTreeMap`/`BTreeSet`。
-   - `runner.rs` 在初始化及每步 `step()` 后通过 `write_atomic`（写入同目录 `.tmp.<pid>` → `sync_all()` → `fs::rename` 原子替换）更新 `checkpoint.json`、`best_candidate.json` 与 `best/<comp>.txt`，并同步向 `stdout` 与 `run.log` 输出 UTF-8 NDJSON。
-   - 重新运行同一 `--run-dir` 时，反序列化 `checkpoint.json` 后仅覆盖新的 `stop` 上限（如追加 `--budget`），即可无缝接续随机数流与 Epoch 采样位置；若已满足停止条件则直接进入 test 评测并输出 `summary.json`。
+   - `runner.rs` 在初始化及每步 `step()` 后通过 `write_atomic`（写入同目录 `.tmp.<pid>` → `sync_all()` → `fs::rename` 原子替换）更新 `checkpoint.json`、`lineage.json`、`ruler_fingerprint.json`、`best_candidate.json` 与 `best/<comp>.txt`，并同步向 `stdout` 与 `run.log` 输出 UTF-8 NDJSON。
+   - 重新运行同一 `--run-dir` 时，热更新 `Engine.config` 中的策略与护栏字段（含启用/更新 `merge`），并在检测到 `train_len`/`val_len`、`components`、`frontier` 或评估器脚本指纹变更且未传 `--fresh` 时立即拦截报错，防止新旧尺度混比；`ditto status` 基于 `lineage.json` 自动输出组件字数变化与 `gate-blocked sub-metric leader` 体检诊断。
 2. **数据模式与单池自动切分（`schema.rs`）**：
    - 相对路径统一以 `task.json` 所在目录为基准解析（含 `seed_files`、`dataset.*`、`evaluator.cwd`、`template_dir`、`task_dir`、`stop_file`）。
    - 当 `mode == generalize` 且使用 `dataset.pool` 时，用固定种子 `Rng::new(0)` 洗牌：有 `test` 时按 50/50 划分为 `train`/`val`，无 `test` 时按 1/3 划分为 `train`/`val`/`test`。

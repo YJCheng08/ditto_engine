@@ -162,6 +162,7 @@ pub fn convert_legacy(
         evaluator,
         reflector: ReflectorSpec {
             lm: LmConfig::default(),
+            skills: Vec::new(),
             prompt: PromptConfig {
                 objective: legacy.objective,
                 background: legacy.background,

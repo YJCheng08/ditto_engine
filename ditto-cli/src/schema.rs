@@ -55,6 +55,9 @@ pub struct DatasetSpec {
 #[serde(default)]
 pub struct ReflectorSpec {
     pub lm: LmConfig,
+    /// Optional files or skill directories (`<dir>/SKILL.md`) shown only to the reflection LM.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<PathBuf>,
     #[serde(flatten)]
     pub prompt: PromptConfig,
 }
@@ -100,7 +103,6 @@ pub struct LoadedTask {
     pub train_data: Vec<Value>,
     pub val_data: Vec<Value>,
     pub test_data: Vec<Value>,
-    #[allow(dead_code)]
     pub task_dir: PathBuf,
     pub warnings: Vec<String>,
 }
@@ -147,6 +149,15 @@ pub fn resolve_loaded_task(
         return Err("task `seed` (or `seed_files`) must contain at least one component".into());
     }
 
+    if !spec.reflector.skills.is_empty() {
+        let loaded = load_skills_text(&spec.reflector.skills, task_dir)?;
+        let merged = match spec.reflector.prompt.skills_text.take() {
+            Some(existing) if !existing.trim().is_empty() => format!("{}\n\n{loaded}", existing.trim()),
+            _ => loaded,
+        };
+        spec.reflector.prompt.skills_text = Some(merged);
+    }
+
     resolve_evaluator_paths(&mut spec.evaluator, task_dir);
     if let Some(stop_file) = spec.engine.stop.stop_file.as_mut() {
         *stop_file = resolve_path(task_dir, stop_file);
@@ -173,6 +184,43 @@ pub fn resolve_loaded_task(
         task_dir: task_dir.to_path_buf(),
         warnings,
     })
+}
+
+fn load_skills_text(paths: &[PathBuf], task_dir: &Path) -> ditto_core::Result<String> {
+    let mut sections = Vec::with_capacity(paths.len());
+    for raw in paths {
+        let resolved = resolve_path(task_dir, raw);
+        if !resolved.exists() {
+            return Err(format!("reflector skill path does not exist: `{}`", resolved.display()).into());
+        }
+        let (label, target_file) = if resolved.is_dir() {
+            let skill_md = resolved.join("SKILL.md");
+            if !skill_md.is_file() {
+                return Err(format!("skill directory `{}` is missing SKILL.md", resolved.display()).into());
+            }
+            let name = resolved
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("skill")
+                .to_string();
+            (name, skill_md)
+        } else {
+            let name = resolved
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("skill")
+                .to_string();
+            (name, resolved)
+        };
+        let body = fs::read_to_string(&target_file)
+            .map_err(|e| format!("failed reading skill `{}`: {e}", target_file.display()))?;
+        let trimmed = body.trim();
+        if trimmed.is_empty() {
+            return Err(format!("reflector skill `{}` is empty", target_file.display()).into());
+        }
+        sections.push(format!("### {label}\n{trimmed}"));
+    }
+    Ok(sections.join("\n\n"))
 }
 
 fn load_datasets(spec: &TaskSpec, task_dir: &Path) -> ditto_core::Result<(Vec<Value>, Vec<Value>, Vec<Value>)> {

@@ -233,6 +233,7 @@ fn scaffold_task(name: &str, mode: DataMode, eval: EvalKind) -> TaskSpec {
         evaluator,
         reflector: ReflectorSpec {
             lm: Default::default(),
+            skills: Vec::new(),
             prompt: ditto_reflect::PromptConfig {
                 objective: Some("Maximize task evaluation score.".to_string()),
                 background: None,

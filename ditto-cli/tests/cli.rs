@@ -223,3 +223,178 @@ fn end_to_end_run_resume_status_and_stop() {
     drop(srv);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn pilot_calibration_skills_guard_and_diagnostics() {
+    let dir = temp_dir("pilot_cal");
+    let run_dir = dir.join("run_out");
+    let task_path = dir.join("task.json");
+
+    // Create a single skill file and a directory skill containing SKILL.md.
+    let skill_file = dir.join("cli_ref.md");
+    fs::write(&skill_file, "REF_SKILL_TOKEN: always preserve JSON contract.").unwrap();
+    let skill_dir = dir.join("style_skill");
+    fs::create_dir_all(&skill_dir).unwrap();
+    fs::write(skill_dir.join("SKILL.md"), "DIR_SKILL_TOKEN: check exit codes.").unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let captured_prompts: Arc<std::sync::Mutex<Vec<String>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let cap_srv = Arc::clone(&captured_prompts);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_srv = Arc::clone(&calls);
+
+    let srv = thread::spawn(move || {
+        for stream in listener.incoming().take(4) {
+            let Ok(mut stream) = stream else { break };
+            let mut buf = Vec::new();
+            let mut tmp = [0u8; 4096];
+            let mut header_end = None;
+            let mut content_len = None;
+            loop {
+                let n = stream.read(&mut tmp).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&tmp[..n]);
+                if header_end.is_none()
+                    && let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n")
+                {
+                    header_end = Some(pos + 4);
+                    let hdrs = String::from_utf8_lossy(&buf[..pos]);
+                    for line in hdrs.lines() {
+                        if let Some((k, v)) = line.split_once(':')
+                            && k.trim().eq_ignore_ascii_case("content-length")
+                        {
+                            content_len = v.trim().parse::<usize>().ok();
+                        }
+                    }
+                }
+                if let Some(hend) = header_end
+                    && buf.len() >= hend + content_len.unwrap_or(0)
+                {
+                    break;
+                }
+            }
+            if let Some(hend) = header_end {
+                cap_srv
+                    .lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&buf[hend..]).into_owned());
+            }
+            let n = calls_srv.fetch_add(1, Ordering::SeqCst);
+            let proposed = if n == 0 { "same_tie_a" } else { "same_tie_b" };
+            let body = json!({
+                "choices": [{
+                    "message": { "content": format!("```\n{proposed}\n```") }
+                }]
+            })
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    // Seed scores (0.5, aux=0.2); mutated child scores (0.5, aux=1.0).
+    #[cfg(windows)]
+    let check_cmd = "findstr /C:\"seed\" solution.txt >nul && (echo DITTO_SCORE=0.5& echo DITTO_SCORES={\"aux\":0.2}) || (echo DITTO_SCORE=0.5& echo DITTO_SCORES={\"aux\":1.0})";
+    #[cfg(unix)]
+    let check_cmd = "if grep -q seed solution.txt; then echo DITTO_SCORE=0.5; echo 'DITTO_SCORES={\"aux\":0.2}'; else echo DITTO_SCORE=0.5; echo 'DITTO_SCORES={\"aux\":1.0}'; fi";
+
+    let mut task_json = json!({
+        "schema_version": 1,
+        "name": "pilot",
+        "mode": "single",
+        "seed": { "prompt": "seed_text" },
+        "evaluator": {
+            "type": "shell_check",
+            "targets": { "prompt": "solution.txt" },
+            "check": check_cmd,
+            "timeout_secs": 10
+        },
+        "reflector": {
+            "lm": {
+                "base_url": format!("http://{addr}/v1"),
+                "model": "mock"
+            },
+            "skills": ["cli_ref.md", "style_skill"],
+            "additional_instructions": "IMPERATIVE_ONLY",
+            "max_chars": 64,
+            "objective": "Improve score and aux"
+        },
+        "engine": {
+            "minibatch_size": 1,
+            "stop": { "max_iterations": 1, "max_metric_calls": 20 }
+        }
+    });
+    fs::write(&task_path, serde_json::to_string_pretty(&task_json).unwrap()).unwrap();
+
+    // 1) Pilot iteration 1: child rejected on strict_improvement (0.5 <= 0.5) despite aux=1.0 > 0.2.
+    let out1 = Command::new(ditto_bin())
+        .args(["run"])
+        .arg(&task_path)
+        .args(["--run-dir"])
+        .arg(&run_dir)
+        .output()
+        .unwrap();
+    assert!(out1.status.success(), "stderr: {}", String::from_utf8_lossy(&out1.stderr));
+    let prompts = captured_prompts.lock().unwrap();
+    assert!(!prompts.is_empty());
+    assert!(prompts[0].contains("REF_SKILL_TOKEN"));
+    assert!(prompts[0].contains("DIR_SKILL_TOKEN"));
+    assert!(prompts[0].contains("IMPERATIVE_ONLY"));
+    assert!(prompts[0].contains("at most 64 characters"));
+    drop(prompts);
+
+    // 2) `ditto status` should report `length:` and `gate-blocked sub-metric leader`.
+    let st_out = Command::new(ditto_bin())
+        .args(["status"])
+        .arg(&run_dir)
+        .output()
+        .unwrap();
+    assert!(st_out.status.success());
+    let status_s = String::from_utf8_lossy(&st_out.stdout);
+    assert!(status_s.contains("length: prompt seed="), "status:\n{status_s}");
+    assert!(
+        status_s.contains("gate-blocked sub-metric leader #1 on `aux`"),
+        "status:\n{status_s}"
+    );
+
+    // 3) Task Modify: switch acceptance to `improvement_or_equal` and hot-resume without `--fresh`.
+    task_json["engine"]["acceptance"] = json!("improvement_or_equal");
+    task_json["engine"]["stop"]["max_iterations"] = json!(2);
+    fs::write(&task_path, serde_json::to_string_pretty(&task_json).unwrap()).unwrap();
+
+    let out2 = Command::new(ditto_bin())
+        .args(["run"])
+        .arg(&task_path)
+        .args(["--run-dir"])
+        .arg(&run_dir)
+        .output()
+        .unwrap();
+    assert!(out2.status.success(), "stderr: {}", String::from_utf8_lossy(&out2.stderr));
+    let stdout2 = String::from_utf8_lossy(&out2.stdout);
+    assert!(stdout2.contains("\"new_candidate\""), "stdout2:\n{stdout2}");
+
+    // 4) Changing evaluator check without `--fresh` must fail safely with `--fresh` hint.
+    task_json["evaluator"]["check"] = json!("echo DITTO_SCORE=1.0");
+    task_json["engine"]["stop"]["max_iterations"] = json!(3);
+    fs::write(&task_path, serde_json::to_string_pretty(&task_json).unwrap()).unwrap();
+
+    let out3 = Command::new(ditto_bin())
+        .args(["run"])
+        .arg(&task_path)
+        .args(["--run-dir"])
+        .arg(&run_dir)
+        .output()
+        .unwrap();
+    assert!(!out3.status.success());
+    let stderr3 = String::from_utf8_lossy(&out3.stderr);
+    assert!(stderr3.contains("--fresh"), "stderr3:\n{stderr3}");
+
+    drop(srv);
+    let _ = fs::remove_dir_all(&dir);
+}

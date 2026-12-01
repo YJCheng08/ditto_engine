@@ -17,13 +17,23 @@ pub struct PromptConfig {
     pub objective: Option<String>,
     pub background: Option<String>,
     /// Optional custom template supporting `{component_name}`, `{current_text}`,
-    /// `{feedback}`, `{lineage}`, `{objective}`, and `{background}`.
+    /// `{feedback}`, `{lineage}`, `{skills}`, `{additional_instructions}`,
+    /// `{objective}`, and `{background}`.
     pub custom_template: Option<String>,
     /// Top-level keys stripped from `EvalBatch.feedback` objects before rendering.
     pub hide_keys: Vec<String>,
     /// Inject full-lineage memory (rejected edits, best branch, sub-metric leaders).
     #[serde(default = "default_true")]
     pub lineage: bool,
+    /// Read-only reference skill/manual text shown only to the reflection LM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills_text: Option<String>,
+    /// Persistent style/structure rules appended to the reflection task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additional_instructions: Option<String>,
+    /// Maximum Unicode characters allowed per proposed component (after trimming).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chars: Option<usize>,
 }
 
 impl Default for PromptConfig {
@@ -34,6 +44,9 @@ impl Default for PromptConfig {
             custom_template: None,
             hide_keys: Vec::new(),
             lineage: true,
+            skills_text: None,
+            additional_instructions: None,
+            max_chars: None,
         }
     }
 }
@@ -103,7 +116,7 @@ fn render_feedback_value(out: &mut String, fb: &Value, hide_keys: &[String]) {
 }
 
 /// Choose a fence at least 3 backticks long (4+ if `text` already contains triple backticks).
-fn fence_for(text: &str) -> String {
+pub(crate) fn fence_for(text: &str) -> String {
     let mut max_run = 0usize;
     let mut cur = 0usize;
     for b in text.bytes() {
@@ -141,6 +154,8 @@ pub fn render_prompt_with_lineage(
     let feedback = format_feedback(ids, eval, &config.hide_keys);
     let objective = config.objective.as_deref().unwrap_or("");
     let background = config.background.as_deref().unwrap_or("");
+    let skills = config.skills_text.as_deref().unwrap_or("");
+    let additional = config.additional_instructions.as_deref().unwrap_or("");
 
     if let Some(tpl) = &config.custom_template {
         return tpl
@@ -148,6 +163,8 @@ pub fn render_prompt_with_lineage(
             .replace("{current_text}", current_text)
             .replace("{feedback}", &feedback)
             .replace("{lineage}", lineage_ctx)
+            .replace("{skills}", skills)
+            .replace("{additional_instructions}", additional)
             .replace("{objective}", objective)
             .replace("{background}", background);
     }
@@ -163,6 +180,13 @@ pub fn render_prompt_with_lineage(
     }
     if !background.is_empty() {
         let _ = writeln!(out, "\n## Background\n{background}");
+    }
+    if !skills.trim().is_empty() {
+        let _ = writeln!(
+            out,
+            "\n## Reference Skills (for reflection only)\n{}",
+            skills.trim()
+        );
     }
 
     if parent.len() > 1 {
@@ -186,7 +210,20 @@ pub fn render_prompt_with_lineage(
     }
     let _ = write!(
         out,
-        "\n## Task\nDiagnose why the current `{component}` failed or lost points in the feedback above, and write an improved replacement for `{component}`.\nReturn ONLY the complete updated text of `{component}` inside a single {fence} ... {fence} fenced code block."
+        "\n## Task\nDiagnose why the current `{component}` failed or lost points in the feedback above, and write an improved replacement for `{component}`."
+    );
+    if !additional.trim().is_empty() {
+        let _ = write!(out, "\nAdditional instructions: {}", additional.trim());
+    }
+    if let Some(limit) = config.max_chars.filter(|&m| m > 0) {
+        let _ = write!(
+            out,
+            "\nCharacter limit: the updated `{component}` MUST be at most {limit} characters (after trimming whitespace)."
+        );
+    }
+    let _ = write!(
+        out,
+        "\nReturn ONLY the complete updated text of `{component}` inside a single {fence} ... {fence} fenced code block."
     );
     out
 }

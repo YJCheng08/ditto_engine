@@ -60,7 +60,28 @@ impl<C: LmClient> Reflector<C> {
             let mut chosen = String::new();
             for attempt in 0..=2 {
                 let raw = self.client.complete(&ask_prompt)?;
-                let extracted = extract_code_block(&raw);
+                let mut extracted = extract_code_block(&raw);
+                if let Some(limit) = self.prompt.max_chars.filter(|&m| m > 0) {
+                    let count = extracted.trim().chars().count();
+                    if count > limit {
+                        let fence = template::fence_for(&extracted);
+                        let shorten_prompt = format!(
+                            "Your proposed `{comp}` has {count} characters, exceeding `max_chars`={limit}.\n\
+                             Condense it to at most {limit} Unicode characters (after trimming whitespace) while preserving the key rules and valid format.\n\
+                             Return ONLY the condensed `{comp}` inside a single {fence} ... {fence} fenced code block.\n\n\
+                             {fence}\n{extracted}\n{fence}"
+                        );
+                        let raw_short = self.client.complete(&shorten_prompt)?;
+                        extracted = extract_code_block(&raw_short);
+                    }
+                    let new_count = extracted.trim().chars().count();
+                    if new_count == 0 || new_count > limit {
+                        return Err(format!(
+                            "proposal for `{comp}` is {new_count} chars after condensation (must be 1..={limit})"
+                        )
+                        .into());
+                    }
+                }
                 chosen = extracted;
                 if !self.prompt.lineage || attempt == 2 {
                     break;
@@ -344,5 +365,93 @@ mod tests {
         assert_eq!(reflector.client.prompts.len(), 2);
         assert!(reflector.client.prompts[1].contains("duplicated an already-evaluated candidate"));
         assert!(reflector.client.prompts[1].contains("bad syntax"));
+    }
+
+    #[test]
+    fn prompt_renders_skills_and_additional_instructions() {
+        let cfg = PromptConfig {
+            objective: Some("Optimize CLI guide".into()),
+            skills_text: Some("### options.md\nUse --LowPower on".into()),
+            additional_instructions: Some("Use short imperative bullets only.".into()),
+            max_chars: Some(200),
+            ..Default::default()
+        };
+        let parent = Candidate::from([("cli_guide".into(), "init guide".into())]);
+        let eval = EvalBatch {
+            scores: vec![0.2],
+            feedback: vec![json!({"Error": "bad flag"})],
+            ..Default::default()
+        };
+        let prompt = render_prompt(&cfg, &parent, "cli_guide", &[0], &eval);
+        assert!(prompt.contains("## Reference Skills (for reflection only)"));
+        assert!(prompt.contains("Use --LowPower on"));
+        assert!(prompt.contains("Additional instructions: Use short imperative bullets only."));
+        assert!(prompt.contains("at most 200 characters"));
+    }
+
+    #[test]
+    fn propose_condenses_when_exceeding_max_chars() {
+        struct SeqLm {
+            prompts: Vec<String>,
+            replies: Vec<String>,
+            idx: usize,
+        }
+        impl LmClient for SeqLm {
+            fn complete(&mut self, prompt: &str) -> ditto_core::Result<String> {
+                self.prompts.push(prompt.to_string());
+                let r = self.replies[self.idx].clone();
+                self.idx += 1;
+                Ok(r)
+            }
+        }
+
+        let lm = SeqLm {
+            prompts: vec![],
+            replies: vec![
+                "```\nthis draft is way too verbose for limit\n```".into(),
+                "```\nshort ok\n```".into(),
+            ],
+            idx: 0,
+        };
+        let mut reflector = Reflector::new(
+            lm,
+            PromptConfig {
+                max_chars: Some(10),
+                lineage: false,
+                ..Default::default()
+            },
+        );
+        let parent = Candidate::from([("p".into(), "seed".into())]);
+        let eval = EvalBatch {
+            scores: vec![0.0],
+            feedback: vec![json!({"note": "too long"})],
+            ..Default::default()
+        };
+        let out = reflector.propose(&parent, &[0], &eval, &["p".into()]).unwrap();
+        assert_eq!(out["p"], "short ok");
+        assert_eq!(reflector.client.prompts.len(), 2);
+        assert!(reflector.client.prompts[1].contains("exceeding `max_chars`=10"));
+
+        // Still over limit after condensation -> returns error without truncating.
+        let lm_fail = SeqLm {
+            prompts: vec![],
+            replies: vec![
+                "```\nstill much too long\n```".into(),
+                "```\nalso still too long\n```".into(),
+            ],
+            idx: 0,
+        };
+        let mut reflector_fail = Reflector::new(
+            lm_fail,
+            PromptConfig {
+                max_chars: Some(8),
+                lineage: false,
+                ..Default::default()
+            },
+        );
+        let err = reflector_fail
+            .propose(&parent, &[0], &eval, &["p".into()])
+            .unwrap_err();
+        assert!(err.to_string().contains("after condensation"));
     }
 }

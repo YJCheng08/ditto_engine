@@ -92,13 +92,14 @@ cargo build --release -p ditto-cli
 # 1. 生成任务模板（eval 可选 command-json / shell-check / http）
 ./target/release/ditto init demo --mode generalize --eval command-json -o task.json
 
-# 2. 先测初始基线（不调用反思模型）
-./target/release/ditto run task.json --run-dir runs/demo --budget 0
+# 2. 先跑 1 轮试飞（测完基线 + 1 个子代），再 `status` 体检并按需交互修改 task.json
+./target/release/ditto run task.json --run-dir runs/demo --max-iterations 1 --budget 10 --fresh
+./target/release/ditto status runs/demo
 
-# 3. 启动优化
+# 3. 校准确认后启动正式优化（预算建议 15~30 × |valset|；改了护栏/策略可直接续跑，改了题库/算分需加 --fresh）
 ./target/release/ditto run task.json --run-dir runs/demo --budget 50
 
-# 4. 随时查看进度或优雅停止
+# 4. 随时查看进度（含字数与门控诊断）或优雅停止
 ./target/release/ditto status runs/demo
 ./target/release/ditto stop runs/demo
 ```
@@ -163,9 +164,11 @@ cargo build --release -p ditto-cli
 - **数据模式（`mode`）**：`single`（单题调优，无需题库）、`multi`（同题库搜索并自动隐藏 `expected` / `Expected answer` / `answer` 防抄答案）、`generalize`（默认，`train`+`val` 或只填 `pool` 自动切分）。
 - **多组件分块与交叉**：在 `seed` / `seed_files` 放多个 key 即按轮询改写；在 `engine` 加 `"merge": {"max_invocations": 5, "val_overlap_floor": 1}` 可开启共同祖先三路合并。
 - **全量谱系记忆（默认开启）**：反思自动附带历史失败 Diff、跨分支最优与子指标榜首，并拦截重复提案；设 `reflector.lineage: false` 可关闭。
+- **反思护栏与防膨胀**：`reflector.skills` 可挂参考手册或 `SKILL.md` 目录（仅给反思模型查阅）；`reflector.additional_instructions` 追加改写纪律；`reflector.max_chars` 超限时自动触发重问压缩，不硬截断。
+- **安全 Task Modify 续跑**：只修改护栏或引擎策略（`acceptance`、`component_selector`、`merge` 等）时原目录直接热更新续跑；改动题库、组件、前沿类型或 `eval.py` 算分逻辑时引擎会拦截并提示加 `--fresh` 重开。
 - **旧版 `gepa_plugin` 迁移**：直接 `ditto run old_task.json` 自动兼容，或 `ditto convert old_task.json -o task.json` 导出新格式。
 - **鉴权与代理**：API Key 依次读取 `reflector.lm.api_key` → `DITTO_LM_API_KEY` → `GEPA_LM_API_KEY` → `OPENAI_API_KEY`；访问 `localhost`、`127.*`、`10.*`、`172.16–31.*`、`192.168.*` 自动绕过系统代理。
-- **运行产物**：`runs/<name>/best/*.txt`（最优文本）、`summary.json`、`checkpoint.json`、`lineage.json`、`run.log`。
+- **运行产物**：`runs/<name>/best/*.txt`（最优文本）、`summary.json`、`checkpoint.json`、`lineage.json`、`ruler_fingerprint.json`、`run.log`。
 
 ---
 
