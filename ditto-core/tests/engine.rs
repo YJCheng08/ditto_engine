@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use gepa_core::merge::{self, Merge, MergeConfig};
-use gepa_core::pareto::remove_dominated;
-use gepa_core::rng::Rng;
-use gepa_core::state::{FrontierKey, ValEval};
-use gepa_core::strategies::Stop;
-use gepa_core::{Adapter, Candidate, Config, DataId, Engine, EvalBatch, Event, Split, State};
+use ditto_core::merge::{self, Merge, MergeConfig};
+use ditto_core::pareto::remove_dominated;
+use ditto_core::rng::Rng;
+use ditto_core::state::{FrontierKey, ValEval};
+use ditto_core::strategies::Stop;
+use ditto_core::{Adapter, Candidate, Config, DataId, Engine, EvalBatch, Event, Split, State};
 use serde_json::json;
 
 const LETTERS: &[u8] = b"abcdefgh";
@@ -17,7 +17,7 @@ struct Toy {
 }
 
 impl Adapter for Toy {
-    fn evaluate(&mut self, c: &Candidate, _: Split, ids: &[DataId], traces: bool) -> gepa_core::Result<EvalBatch> {
+    fn evaluate(&mut self, c: &Candidate, _: Split, ids: &[DataId], traces: bool) -> ditto_core::Result<EvalBatch> {
         let text = &c["prompt"];
         let hit = |k: usize| text.contains(LETTERS[k] as char);
         Ok(EvalBatch {
@@ -28,7 +28,7 @@ impl Adapter for Toy {
         })
     }
 
-    fn propose(&mut self, parent: &Candidate, _: &[DataId], eval: &EvalBatch, comps: &[String]) -> gepa_core::Result<BTreeMap<String, String>> {
+    fn propose(&mut self, parent: &Candidate, _: &[DataId], eval: &EvalBatch, comps: &[String]) -> ditto_core::Result<BTreeMap<String, String>> {
         let text = &parent[&comps[0]];
         let missed = eval.feedback.iter().zip(&eval.scores).find(|(_, s)| **s < 1.0).map(|(f, _)| f["want"].as_str().unwrap().to_string());
         Ok(BTreeMap::from([(comps[0].clone(), format!("{text}{}", missed.unwrap_or_default()))]))

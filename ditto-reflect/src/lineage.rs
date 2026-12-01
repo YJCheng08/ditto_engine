@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use gepa_core::{Candidate, EvalBatch, Split, State};
+use ditto_core::{Candidate, EvalBatch, Split, State};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

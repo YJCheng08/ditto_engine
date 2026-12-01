@@ -18,7 +18,7 @@ pub fn run_command_with_timeout(
     cmd: &mut Command,
     stdin_bytes: Option<&[u8]>,
     timeout: Duration,
-) -> gepa_core::Result<RunOutput> {
+) -> ditto_core::Result<RunOutput> {
     cmd.stdin(if stdin_bytes.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

@@ -154,6 +154,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "ditto-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "ditto-core",
+ "ditto-eval",
+ "ditto-reflect",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ditto-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ditto-eval"
+version = "0.1.0"
+dependencies = [
+ "ditto-core",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "ditto-reflect"
+version = "0.1.0"
+dependencies = [
+ "ditto-core",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -209,46 +249,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
-]
-
-[[package]]
-name = "gepa-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "gepa-core",
- "gepa-eval",
- "gepa-reflect",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "gepa-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "gepa-eval"
-version = "0.1.0"
-dependencies = [
- "gepa-core",
- "serde",
- "serde_json",
- "ureq",
-]
-
-[[package]]
-name = "gepa-reflect"
-version = "0.1.0"
-dependencies = [
- "gepa-core",
- "serde",
- "serde_json",
- "ureq",
 ]
 
 [[package]]

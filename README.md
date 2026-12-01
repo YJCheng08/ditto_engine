@@ -1,20 +1,20 @@
-# gepa-rs 使用指南
+# Ditto Engine (`ditto`) 使用指南
 
-`gepa` 是一个单文件跨平台进化优化器，通过“真实评估 → 大模型反思改写 → 帕累托留优”的闭环，自动改进 **LLM Agent 的系统提示词（Prompt）** 或 **源码 / GPU Kernel 文件**。它不依赖 Python `gepa` / `litellm`，也不绑定特定 Agent 工具。
+`ditto`（仓库 `ditto_engine`）是一个单文件跨平台进化优化器，底层基于 **GEPA（遗传帕累托反思进化）** 算法，通过“真实评估 → 大模型反思改写 → 帕累托留优”的闭环，自动改进 **LLM Agent 的系统提示词（Prompt）** 或 **源码 / GPU Kernel 文件**。它不依赖 Python `gepa` / `litellm`，也不绑定特定 Agent 工具。
 
 ## 全流程：如何配合 LLM Agent 使用
 
 ```mermaid
 flowchart TD
-    Start["新任务：用 GEPA 进化 Prompt 或代码"] --> InitA["0a. 立项准备（外层开发者 / 编码 Agent）<br/>定好三要素：① 初始种子 P0  ② 样本集 Train/Val  ③ 评估脚本或验收命令"]
-    InitA --> InitB["0b. Init 测基线（gepa run --budget 0）<br/>用 P0 跑完整 Val 集测出初始 score，写入帕累托池生成 #0 号祖先"]
+    Start["新任务：用 Ditto（GEPA）进化 Prompt 或代码"] --> InitA["0a. 立项准备（外层开发者 / 编码 Agent）<br/>定好三要素：① 初始种子 P0  ② 样本集 Train/Val  ③ 评估脚本或验收命令"]
+    InitA --> InitB["0b. Init 测基线（ditto run --budget 0）<br/>用 P0 跑完整 Val 集测出初始 score，写入帕累托池生成 #0 号祖先"]
     InitB --> Step1
 
-    subgraph Loop ["阶段 1..N：gepa 内部单轮进化闭环（随时可 gepa status / stop）"]
-        Step1["1. 选父代 & 抽题（gepa-core）<br/>从帕累托池加权挑出父代 P + 抽出本轮小批量样本（Minibatch）"]
-        Step2["2. 父代试跑（gepa-eval）<br/>驱动被测 Agent 或隔离编译测速 → 得 before 分 + 报错日志"]
-        Step3["3. 反思改写（gepa-reflect + Lineage）<br/>拼装翻车轨迹 + 历史失败/最优分支 Diff → 反思 LLM 生成新候选 P'"]
-        Step4["4. 子代复测（gepa-eval）<br/>拿新候选 P' 重跑同一批样本 → 得 after 分"]
+    subgraph Loop ["阶段 1..N：ditto 内部单轮进化闭环（随时可 ditto status / stop）"]
+        Step1["1. 选父代 & 抽题（ditto-core）<br/>从帕累托池加权挑出父代 P + 抽出本轮小批量样本（Minibatch）"]
+        Step2["2. 父代试跑（ditto-eval）<br/>驱动被测 Agent 或隔离编译测速 → 得 before 分 + 报错日志"]
+        Step3["3. 反思改写（ditto-reflect + Lineage）<br/>拼装翻车轨迹 + 历史失败/最优分支 Diff → 反思 LLM 生成新候选 P'"]
+        Step4["4. 子代复测（ditto-eval）<br/>拿新候选 P' 重跑同一批样本 → 得 after 分"]
         Gate{"5. 门控判分<br/>after > before ?"}
         Reject["淘汰：不进帕累托池<br/>失败 Diff 记入 lineage.json 防重踩坑"]
         Accept["晋级：跑完整 Val 集算总账<br/>更新多维帕累托池，原子落盘 checkpoint.json 与 best/"]
@@ -49,15 +49,15 @@ flowchart TD
 
 ---
 
-## 1. 直接使用（已有编译好的 `gepa` 可执行文件）
+## 1. 直接使用（已有编译好的 `ditto` 可执行文件）
 
-如果你手里已经有了编译好的 `gepa`（Windows 下为 `target/release/gepa.exe`），推荐直接交给编码 Agent（Claude Code、Cursor、Antigravity 等）跑：
+如果你手里已经有了编译好的 `ditto`（Windows 下为 `target/release/ditto.exe`），推荐直接交给编码 Agent（Claude Code、Cursor、Antigravity 等）跑：
 
 ### 方式一：一句话交给编码 Agent 自动完成（推荐）
 
-把 `@Agent.md` 和 `gepa` 路径交给你的编码 Agent，然后只需在对话框里说清楚 **① 数据在哪、② 怎么评估打分、③ 反思大模型接口是什么**，例如：
+把 `@Agent.md` 和 `ditto` 路径交给你的编码 Agent，然后只需在对话框里说清楚 **① 数据在哪、② 怎么评估打分、③ 反思大模型接口是什么**，例如：
 
-> 请阅读 `@Agent.md`，用 `gepa` 帮我优化系统提示词。  
+> 请阅读 `@Agent.md`，用 `ditto` 帮我优化系统提示词。  
 > 数据在 `data/train.jsonl` 和 `data/val.jsonl`；评估时把候选作为 system prompt 发给 `http://127.0.0.1:8080/v1`（`<model-name>`）运行我的判分逻辑；反思模型也用这个地址，先测基线再跑 50 预算。
 
 编码 Agent 会按 [Agent.md](Agent.md) 自动编写评估桥接脚本和 `task.json`、先跑单样本与 `--budget 0` 预检、后台启动优化，最后把最优结果交付给你。
@@ -66,16 +66,16 @@ flowchart TD
 
 ```bash
 # 启动或断点续跑（中断后重跑同一命令自动从 checkpoint 恢复；加 --fresh 从头重跑）
-./target/release/gepa run task.json --run-dir runs/my_task --budget 50
+./target/release/ditto run task.json --run-dir runs/my_task --budget 50
 
 # 随时查看进度 / 优雅停止（最优产物输出在 runs/my_task/best/ 与 summary.json）
-./target/release/gepa status runs/my_task
-./target/release/gepa stop runs/my_task
+./target/release/ditto status runs/my_task
+./target/release/ditto stop runs/my_task
 ```
 
 ### 方式三：作为 Agent Skill 插件安装（免手动 `@Agent.md`）
 
-将 Release 压缩包解压到 `~/.gemini/config/plugins/`（Antigravity）、`~/.claude/plugins/`（Claude Code）或项目 `.agents/skills/gepa/`，即可自动注册 `gepa` Skill 与内置的 `bin/gepa` 二进制，无需每次手动 `@Agent.md`。
+将 Release 压缩包解压到 `~/.gemini/config/plugins/`（Antigravity）、`~/.claude/plugins/`（Claude Code）或项目 `.agents/skills/ditto/`，即可自动注册 `ditto` Skill 与内置的 `bin/ditto` 二进制，无需每次手动 `@Agent.md`。
 
 ---
 
@@ -86,21 +86,21 @@ flowchart TD
 前置条件：Rust 工具链（`cargo`），以及任意 OpenAI 兼容聊天接口（本地/内网 SGLang、vLLM 或云端 API；仅跑 `--budget 0` 基线时无需大模型）。
 
 ```bash
-# 0. 编译单文件可执行程序 target/release/gepa（Windows 为 gepa.exe）
-cargo build --release -p gepa-cli
+# 0. 编译单文件可执行程序 target/release/ditto（Windows 为 ditto.exe）
+cargo build --release -p ditto-cli
 
 # 1. 生成任务模板（eval 可选 command-json / shell-check / http）
-./target/release/gepa init demo --mode generalize --eval command-json -o task.json
+./target/release/ditto init demo --mode generalize --eval command-json -o task.json
 
 # 2. 先测初始基线（不调用反思模型）
-./target/release/gepa run task.json --run-dir runs/demo --budget 0
+./target/release/ditto run task.json --run-dir runs/demo --budget 0
 
 # 3. 启动优化
-./target/release/gepa run task.json --run-dir runs/demo --budget 50
+./target/release/ditto run task.json --run-dir runs/demo --budget 50
 
 # 4. 随时查看进度或优雅停止
-./target/release/gepa status runs/demo
-./target/release/gepa stop runs/demo
+./target/release/ditto status runs/demo
+./target/release/ditto stop runs/demo
 ```
 
 ### 2.2 两类最小 `task.json` 模板
@@ -156,15 +156,15 @@ cargo build --release -p gepa-cli
 ```
 
 - `protect` 里的文件会被快照校验，候选覆盖或脚本篡改直接记 `0` 分。
-- `check` 在 `stdout` 打印 `GEPA_SCORE=<浮点数>` 作为主分（不打印则退出码 `0` 记 `1.0`，非 `0` 记 `0.0`）；可选打印 `GEPA_SCORES={"acc": 1.0, "speed": 1.5}` 维护多目标帕累托前沿。
+- `check` 在 `stdout` 打印 `DITTO_SCORE=<浮点数>` 作为主分（兼容旧版 `GEPA_SCORE=`；不打印则退出码 `0` 记 `1.0`，非 `0` 记 `0.0`）；可选打印 `DITTO_SCORES={"acc": 1.0, "speed": 1.5}`（兼容 `GEPA_SCORES=`）维护多目标帕累托前沿。
 
 ### 2.3 常用配置速查
 
 - **数据模式（`mode`）**：`single`（单题调优，无需题库）、`multi`（同题库搜索并自动隐藏 `expected` / `Expected answer` / `answer` 防抄答案）、`generalize`（默认，`train`+`val` 或只填 `pool` 自动切分）。
 - **多组件分块与交叉**：在 `seed` / `seed_files` 放多个 key 即按轮询改写；在 `engine` 加 `"merge": {"max_invocations": 5, "val_overlap_floor": 1}` 可开启共同祖先三路合并。
 - **全量谱系记忆（默认开启）**：反思自动附带历史失败 Diff、跨分支最优与子指标榜首，并拦截重复提案；设 `reflector.lineage: false` 可关闭。
-- **旧版 `gepa_plugin` 迁移**：直接 `gepa run old_task.json` 自动兼容，或 `gepa convert old_task.json -o task.json` 导出新格式。
-- **鉴权与代理**：API Key 依次读取 `reflector.lm.api_key` → `GEPA_LM_API_KEY` → `OPENAI_API_KEY`；访问 `localhost`、`127.*`、`10.*`、`172.16–31.*`、`192.168.*` 自动绕过系统代理。
+- **旧版 `gepa_plugin` 迁移**：直接 `ditto run old_task.json` 自动兼容，或 `ditto convert old_task.json -o task.json` 导出新格式。
+- **鉴权与代理**：API Key 依次读取 `reflector.lm.api_key` → `DITTO_LM_API_KEY` → `GEPA_LM_API_KEY` → `OPENAI_API_KEY`；访问 `localhost`、`127.*`、`10.*`、`172.16–31.*`、`192.168.*` 自动绕过系统代理。
 - **运行产物**：`runs/<name>/best/*.txt`（最优文本）、`summary.json`、`checkpoint.json`、`lineage.json`、`run.log`。
 
 ---

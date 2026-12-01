@@ -1,4 +1,4 @@
-//! `gepa` CLI entrypoint: run, init, status, stop, convert.
+//! `ditto` CLI entrypoint: run, init, status, stop, convert.
 
 mod legacy;
 mod runner;
@@ -9,14 +9,14 @@ use std::fs;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use gepa_eval::{EvalConfig, HttpEvalConfig, JsonCommandConfig, ShellCheckConfig};
+use ditto_eval::{EvalConfig, HttpEvalConfig, JsonCommandConfig, ShellCheckConfig};
 
 use crate::legacy::{LegacyTask, convert_legacy};
 use crate::runner::{RunOptions, run_task, status_text, stop_run, write_atomic};
 use crate::schema::{DataMode, DatasetSpec, ReflectorSpec, TaskSpec, default_engine_config, load_task_from_file};
 
 #[derive(Parser)]
-#[command(name = "gepa", version, about = "Cross-platform GEPA reflective Pareto optimizer")]
+#[command(name = "ditto", version, about = "Cross-platform reflective Pareto optimizer (Ditto Engine)")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -94,12 +94,12 @@ enum Commands {
 
 fn main() {
     if let Err(e) = try_main() {
-        eprintln!("gepa error: {e}");
+        eprintln!("ditto error: {e}");
         std::process::exit(1);
     }
 }
 
-fn try_main() -> gepa_core::Result<()> {
+fn try_main() -> ditto_core::Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Commands::Run {
@@ -233,7 +233,7 @@ fn scaffold_task(name: &str, mode: DataMode, eval: EvalKind) -> TaskSpec {
         evaluator,
         reflector: ReflectorSpec {
             lm: Default::default(),
-            prompt: gepa_reflect::PromptConfig {
+            prompt: ditto_reflect::PromptConfig {
                 objective: Some("Maximize task evaluation score.".to_string()),
                 background: None,
                 custom_template: None,

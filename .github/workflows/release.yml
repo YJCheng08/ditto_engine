@@ -42,20 +42,20 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Build release binary
-        run: cargo build --release -p gepa-cli --target ${{ matrix.target }}
+        run: cargo build --release -p ditto-cli --target ${{ matrix.target }}
 
       - name: Package release archive (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $tag = if ($env:GITHUB_REF_NAME -like "v*") { $env:GITHUB_REF_NAME } else { "dev" }
-          $stage = "dist/gepa"
-          New-Item -ItemType Directory -Force -Path "$stage/bin", "$stage/.claude-plugin", "$stage/skills/gepa" | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/gepa.exe" "$stage/bin/"
+          $stage = "dist/ditto"
+          New-Item -ItemType Directory -Force -Path "$stage/bin", "$stage/.claude-plugin", "$stage/skills/ditto" | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/ditto.exe" "$stage/bin/"
           Copy-Item "plugin.json", "Agent.md", "README.md" "$stage/"
           Copy-Item ".claude-plugin/plugin.json" "$stage/.claude-plugin/"
-          Copy-Item "skills/gepa/SKILL.md" "$stage/skills/gepa/"
-          Compress-Archive -Path "$stage" -DestinationPath "dist/gepa-$tag-${{ matrix.asset_os }}.zip" -Force
+          Copy-Item "skills/ditto/SKILL.md" "$stage/skills/ditto/"
+          Compress-Archive -Path "$stage" -DestinationPath "dist/ditto-$tag-${{ matrix.asset_os }}.zip" -Force
 
       - name: Package release archive (Unix)
         if: runner.os != 'Windows'
@@ -63,20 +63,20 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           if [[ "$TAG" != v* ]]; then TAG="dev"; fi
-          STAGE="dist/gepa"
-          mkdir -p "$STAGE/bin" "$STAGE/.claude-plugin" "$STAGE/skills/gepa"
-          cp "target/${{ matrix.target }}/release/gepa" "$STAGE/bin/"
-          chmod +x "$STAGE/bin/gepa"
+          STAGE="dist/ditto"
+          mkdir -p "$STAGE/bin" "$STAGE/.claude-plugin" "$STAGE/skills/ditto"
+          cp "target/${{ matrix.target }}/release/ditto" "$STAGE/bin/"
+          chmod +x "$STAGE/bin/ditto"
           cp plugin.json Agent.md README.md "$STAGE/"
           cp .claude-plugin/plugin.json "$STAGE/.claude-plugin/"
-          cp skills/gepa/SKILL.md "$STAGE/skills/gepa/"
-          tar -czf "dist/gepa-${TAG}-${{ matrix.asset_os }}.tar.gz" -C dist gepa
+          cp skills/ditto/SKILL.md "$STAGE/skills/ditto/"
+          tar -czf "dist/ditto-${TAG}-${{ matrix.asset_os }}.tar.gz" -C dist ditto
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gepa-${{ matrix.asset_os }}
-          path: dist/gepa-*.${{ matrix.archive_ext }}
+          name: ditto-${{ matrix.asset_os }}
+          path: dist/ditto-*.${{ matrix.archive_ext }}
 
   release:
     needs: build
@@ -91,5 +91,5 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/gepa-*
+          files: artifacts/ditto-*
           generate_release_notes: true

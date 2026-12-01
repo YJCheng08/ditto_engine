@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["gepa-core", "gepa-reflect", "gepa-eval", "gepa-cli"]
+members = ["ditto-core", "ditto-reflect", "ditto-eval", "ditto-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -8,9 +8,9 @@ edition = "2024"
 license = "MIT"
 
 [workspace.dependencies]
-gepa-core = { path = "gepa-core" }
-gepa-reflect = { path = "gepa-reflect" }
-gepa-eval = { path = "gepa-eval" }
+ditto-core = { path = "ditto-core" }
+ditto-reflect = { path = "ditto-reflect" }
+ditto-eval = { path = "ditto-eval" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 ureq = { version = "2.12", default-features = false, features = ["native-tls"] }

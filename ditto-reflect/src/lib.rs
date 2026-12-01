@@ -1,4 +1,4 @@
-//! Reflection proposer (`gepa_core::Adapter::propose`): render side info into the
+//! Reflection proposer (`ditto_core::Adapter::propose`): render side info into the
 //! instruction-proposal prompt, call an OpenAI-compatible endpoint, and extract the
 //! proposed component text.
 
@@ -10,7 +10,7 @@ pub mod template;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use gepa_core::{Candidate, DataId, EvalBatch, Split};
+use ditto_core::{Candidate, DataId, EvalBatch, Split};
 
 pub use client::{LmClient, LmConfig, OpenAiClient, is_loopback_url, should_bypass_proxy};
 pub use extract::{extract_code_block, strip_thinking};
@@ -44,7 +44,7 @@ impl<C: LmClient> Reflector<C> {
         ids: &[DataId],
         eval: &EvalBatch,
         components: &[String],
-    ) -> gepa_core::Result<BTreeMap<String, String>> {
+    ) -> ditto_core::Result<BTreeMap<String, String>> {
         let mut out: BTreeMap<String, String> = BTreeMap::new();
         for comp in components {
             if !parent.contains_key(comp) {
@@ -112,7 +112,7 @@ mod tests {
     }
 
     impl LmClient for MockLm {
-        fn complete(&mut self, prompt: &str) -> gepa_core::Result<String> {
+        fn complete(&mut self, prompt: &str) -> ditto_core::Result<String> {
             self.prompts.push(prompt.to_string());
             Ok(self.reply.clone())
         }
@@ -307,7 +307,7 @@ mod tests {
             idx: usize,
         }
         impl LmClient for SeqLm {
-            fn complete(&mut self, prompt: &str) -> gepa_core::Result<String> {
+            fn complete(&mut self, prompt: &str) -> ditto_core::Result<String> {
                 self.prompts.push(prompt.to_string());
                 let r = self.replies[self.idx].clone();
                 self.idx += 1;

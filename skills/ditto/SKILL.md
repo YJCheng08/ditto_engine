@@ -1,28 +1,28 @@
 ---
-name: gepa
+name: ditto
 description: >-
   Use this skill when the user asks to optimize, evolve, or tune an LLM/Agent system prompt,
-  source code file, or GPU kernel using GEPA (gepa-rs) with execution feedback and Pareto search.
+  source code file, or GPU kernel using Ditto Engine (GEPA Pareto search) with execution feedback.
 ---
 
-# GEPA Optimizer Skill (`gepa-rs`)
+# Ditto Engine Skill (`ditto`)
 
-当用户要求用 GEPA 自动优化提示词、代码或 GPU Kernel 时，**严格按以下流程执行**。
+当用户要求用 Ditto（GEPA 进化优化器）自动优化提示词、代码或 GPU Kernel 时，**严格按以下流程执行**。
 
 ## 硬性约束
 
 1. **绝不凭空猜测模型接口与 Key**：如果用户未明确给出反思 LLM 的 `base_url` + `model`（以及 `command_json` 被测模型接口），先向用户确认，不要编造。
-2. **禁止同目录并发写**：同一个 `--run-dir` 同时只能有一个 `gepa run` 进程。
-3. **后台运行非零预算任务**：`--budget > 0` 的优化必须放后台执行，不要阻塞对话；通过 `gepa status <run_dir>`（首行即为自包含摘要）查进度，通过 `gepa stop <run_dir>` 优雅停止。
+2. **禁止同目录并发写**：同一个 `--run-dir` 同时只能有一个 `ditto run` 进程。
+3. **后台运行非零预算任务**：`--budget > 0` 的优化必须放后台执行，不要阻塞对话；通过 `ditto status <run_dir>`（首行即为自包含摘要）查进度，通过 `ditto stop <run_dir>` 优雅停止。
 
 ---
 
-## Step 0：定位 `gepa` 可执行文件
+## Step 0：定位 `ditto` 可执行文件
 
-按以下顺序查找 `gepa`（Windows 为 `gepa.exe`），找到即用：
-1. 本 Skill 所在插件内置二进制：`<this_skill_dir>/../../bin/gepa`（或 `gepa.exe`）；
-2. 系统 `PATH` 中的 `gepa`；
-3. 当前工作区内的 `./target/release/gepa`（若在 `gepa-rs` 源码仓库且尚未编译，先执行 `cargo build --release -p gepa-cli`）。
+按以下顺序查找 `ditto`（Windows 为 `ditto.exe`），找到即用：
+1. 本 Skill 所在插件内置二进制：`<this_skill_dir>/../../bin/ditto`（或 `ditto.exe`）；
+2. 系统 `PATH` 中的 `ditto`；
+3. 当前工作区内的 `./target/release/ditto`（若在源码仓库且尚未编译，先执行 `cargo build --release -p ditto-cli`）。
 
 ---
 
@@ -47,9 +47,9 @@ description: >-
 
 `shell_check` 任务注意：
 - 将测试文件列入 `protect` 数组，防止候选覆盖或篡改测试作弊。
-- 检查脚本在 `stdout` 打印 `GEPA_SCORE=<float>`（可选 `GEPA_SCORES={"metric": float}`）。
+- 检查脚本在 `stdout` 打印 `DITTO_SCORE=<float>`（可选 `DITTO_SCORES={"metric": float}`；同时兼容旧版 `GEPA_SCORE=`/`GEPA_SCORES=`）。
 
-`task.json` 必须写清 `reflector.objective`、`reflector.background`、`reflector.lm`（`base_url`、`model`）和 `engine.stop`（如 `max_metric_calls`）。可用 `<gepa> init <name> --mode <mode> --eval <command-json|shell-check> -o task.json` 生成骨架。
+`task.json` 必须写清 `reflector.objective`、`reflector.background`、`reflector.lm`（`base_url`、`model`）和 `engine.stop`（如 `max_metric_calls`）。可用 `<ditto> init <name> --mode <mode> --eval <command-json|shell-check> -o task.json` 生成骨架。
 
 ---
 
@@ -58,7 +58,7 @@ description: >-
 1. **单样本冒烟**：用 `train` 第 1 条数据喂给 `eval.py`（或跑一次 `check`），确认退出码为 `0` 且能解析出合法分数。
 2. **零预算基线**：
    ```bash
-   <gepa> run task.json --run-dir runs/<name> --budget 0 --fresh
+   <ditto> run task.json --run-dir runs/<name> --budget 0 --fresh
    ```
    - 若基线已接近 `1.0`：告知用户题目过易、缺乏优化信号，建议换更难样本。
    - 若基线为 `0.0`：对照单样本输出确认是候选本身能力不足，而非脚本路径、代理或权限报错。
@@ -69,7 +69,7 @@ description: >-
 
 1. 后台运行正式预算（不加 `--fresh` 可接着刚跑完的基线断点续跑）：
    ```bash
-   <gepa> run task.json --run-dir runs/<name> --budget <N>
+   <ditto> run task.json --run-dir runs/<name> --budget <N>
    ```
 2. 结束后读取 `runs/<name>/summary.json`、`runs/<name>/best_candidate.json` 与 `runs/<name>/best/*.txt`：
    - 向用户对比 **初始分数 vs 最优分数**（含 `test_score`、`best_objectives`、总评估数）；

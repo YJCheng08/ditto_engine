@@ -1,14 +1,14 @@
-# Agent.md — 编码 Agent 使用 `gepa-rs` 的标准操作指南
+# Agent.md — 编码 Agent 使用 `ditto`（Ditto Engine）的标准操作指南
 
-本文写给编码 Agent（Claude Code、Cursor、DSH、Antigravity 等）。当用户给你一个 `gepa` 可执行文件（或当前仓库），并用一句话提出“用 GEPA 优化我的提示词 / 代码 / Kernel”时，**严格按以下 4 步执行**。
+本文写给编码 Agent（Claude Code、Cursor、DSH、Antigravity 等）。当用户给你一个 `ditto` 可执行文件（或当前仓库），并用一句话提出“用 Ditto / GEPA 优化我的提示词 / 代码 / Kernel”时，**严格按以下 4 步执行**。
 
 ---
 
 ## 硬性约束（必读）
 
 1. **绝不凭空猜测模型接口与 Key**：如果用户没有明确给出反思 LLM 的 `base_url` + `model`（以及 `command_json` 被测模型接口），必须先询问用户，不要自己编造。
-2. **禁止同目录并发写**：同一个 `--run-dir` 同时只能运行一个 `gepa run` 进程，否则 `checkpoint.json` 会互相覆盖。
-3. **后台运行非零预算任务**：`--budget > 0` 的任务通常耗时数分钟到数小时，必须放到后台执行，不要阻塞对话；用 `gepa status <run_dir>`（首行即为自包含摘要）观察进度，用 `gepa stop <run_dir>` 优雅停止。
+2. **禁止同目录并发写**：同一个 `--run-dir` 同时只能运行一个 `ditto run` 进程，否则 `checkpoint.json` 会互相覆盖。
+3. **后台运行非零预算任务**：`--budget > 0` 的任务通常耗时数分钟到数小时，必须放到后台执行，不要阻塞对话；用 `ditto status <run_dir>`（首行即为自包含摘要）观察进度，用 `ditto stop <run_dir>` 优雅停止。
 
 ---
 
@@ -76,7 +76,7 @@ if __name__ == "__main__":
 
 ### 2.2 生成 `task.json`
 
-可用 `gepa init <name> --mode <mode> --eval <command-json|shell-check> -o task.json` 生成骨架后填充：
+可用 `ditto init <name> --mode <mode> --eval <command-json|shell-check> -o task.json` 生成骨架后填充：
 - **`reflector.objective`**：用一句话写清优化目标（反思模型每轮都会看到）。
 - **`reflector.background`**：写明打分规则、输出格式契约与已知高频报错原因，越具体越好。
 - **`protect`**（仅 `shell_check`）：如果测试脚本位于 `template_dir` 内，必须列入 `protect` 数组防止被候选覆盖或篡改。
@@ -88,14 +88,14 @@ if __name__ == "__main__":
 
 1. **单样本冒烟测试**：
    - `command_json`：取 `train` 第一行 JSON 手动构造一次 `stdin` 喂给 `python -X utf8 eval.py`，确认退出码为 `0` 且 `stdout` 能解析出合法的 `{"score": ...}`。
-   - `shell_check`：确认初始文件能正常执行 `check` 并输出 `GEPA_SCORE=` 或符合预期的退出码。
+   - `shell_check`：确认初始文件能正常执行 `check` 并输出 `DITTO_SCORE=`（兼容 `GEPA_SCORE=`）或符合预期的退出码。
 2. **零预算基线验证**：
    ```bash
-   gepa run task.json --run-dir runs/<name> --budget 0 --fresh
+   ditto run task.json --run-dir runs/<name> --budget 0 --fresh
    ```
    检查输出的 `seed_evaluated` 与 `runs/<name>/summary.json`：
    - **若基线已经接近 `1.0`（满分）**：说明题目太简单、缺少优化信号，告知用户换用更难的数据集或更严苛的评分指标。
-   - **若基线为 `0.0`**：对照第 1 步单样本输出，确认 `0.0` 是候选本身能力不足（正是 GEPA 要改进的信号），而非脚本路径错误、代理拦截或权限问题。
+   - **若基线为 `0.0`**：对照第 1 步单样本输出，确认 `0.0` 是候选本身能力不足（正是 Ditto 要改进的信号），而非脚本路径错误、代理拦截或权限问题。
 
 ---
 
@@ -103,14 +103,14 @@ if __name__ == "__main__":
 
 1. **启动优化**（放到后台执行，记录任务 ID）：
    ```bash
-   gepa run task.json --run-dir runs/<name> --budget <N>
+   ditto run task.json --run-dir runs/<name> --budget <N>
    ```
    *(若上一步刚跑完 `--budget 0`，直接不加 `--fresh` 即可接着断点续跑；或加 `--fresh` 重跑。)*
 2. **查看与控制**：
-   - 查看状态：`gepa status runs/<name>`（支持 `--json`）
-   - 中途停止：`gepa stop runs/<name>`
+   - 查看状态：`ditto status runs/<name>`（支持 `--json`）
+   - 中途停止：`ditto stop runs/<name>`
 3. **汇报与落地**：
    优化完成后，读取 `runs/<name>/summary.json`、`runs/<name>/best_candidate.json` 与 `runs/<name>/best/*.txt`：
    - 向用户汇报：**初始分数 vs 最优分数**（含 `test_score` 和各子指标 `best_objectives`）、总评估次数与候选数量；
-   - 对比 `seed` 与 `best/*.txt` 总结 GEPA 提炼出的核心改动点；
+   - 对比 `seed` 与 `best/*.txt` 总结 Ditto 提炼出的核心改动点；
    - 经用户确认后，将 `runs/<name>/best/<component>.txt` 应用到用户实际项目文件或目标 Prompt 中。

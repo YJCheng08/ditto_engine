@@ -1,12 +1,12 @@
 [package]
-name = "gepa-eval"
-description = "Evaluators (`gepa_core::Adapter::evaluate`): subprocess command / HTTP"
+name = "ditto-reflect"
+description = "Reflection proposer: prompt templates + OpenAI-compatible LM client"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-gepa-core.workspace = true
+ditto-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true

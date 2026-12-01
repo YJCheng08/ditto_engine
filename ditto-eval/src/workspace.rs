@@ -7,8 +7,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gepa_core::state::Objectives;
-use gepa_core::{Candidate, DataId, Split};
+use ditto_core::state::Objectives;
+use ditto_core::{Candidate, DataId, Split};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -66,14 +66,14 @@ struct TempWorkspace {
 }
 
 impl TempWorkspace {
-    fn create() -> gepa_core::Result<Self> {
+    fn create() -> ditto_core::Result<Self> {
         let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let pid = std::process::id();
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let path = std::env::temp_dir().join(format!("gepa_ws_{pid}_{nanos}_{seq}"));
+        let path = std::env::temp_dir().join(format!("ditto_ws_{pid}_{nanos}_{seq}"));
         fs::create_dir_all(&path)?;
         Ok(Self { path })
     }
@@ -85,7 +85,7 @@ impl Drop for TempWorkspace {
     }
 }
 
-fn validate_rel_path(rel: &Path) -> gepa_core::Result<PathBuf> {
+fn validate_rel_path(rel: &Path) -> ditto_core::Result<PathBuf> {
     if rel.as_os_str().is_empty() || rel.is_absolute() {
         return Err(format!("workspace relative path required, got {}", rel.display()).into());
     }
@@ -105,7 +105,7 @@ fn validate_rel_path(rel: &Path) -> gepa_core::Result<PathBuf> {
     Ok(clean)
 }
 
-fn copy_dir_filtered(src: &Path, dst: &Path) -> gepa_core::Result<()> {
+fn copy_dir_filtered(src: &Path, dst: &Path) -> ditto_core::Result<()> {
     if !src.exists() {
         return Err(format!("template_dir does not exist: {}", src.display()).into());
     }
@@ -128,7 +128,7 @@ fn copy_dir_filtered(src: &Path, dst: &Path) -> gepa_core::Result<()> {
     Ok(())
 }
 
-fn resolve_targets(cfg: &ShellCheckConfig, candidate: &Candidate) -> gepa_core::Result<Vec<(PathBuf, String)>> {
+fn resolve_targets(cfg: &ShellCheckConfig, candidate: &Candidate) -> ditto_core::Result<Vec<(PathBuf, String)>> {
     if cfg.targets.is_empty() {
         if candidate.len() == 1 {
             let (_, text) = candidate.iter().next().unwrap();
@@ -154,7 +154,7 @@ pub(crate) fn eval_one(
     id: DataId,
     example: &Value,
     capture_traces: bool,
-) -> gepa_core::Result<SingleEval> {
+) -> ditto_core::Result<SingleEval> {
     let raw_check = example
         .get("check")
         .and_then(Value::as_str)
@@ -212,6 +212,9 @@ pub(crate) fn eval_one(
 
     let mut cmd = shell_command(&expanded_check);
     cmd.current_dir(&ws.path)
+        .env("DITTO_DATA_ID", id.to_string())
+        .env("DITTO_SPLIT", split_str)
+        .env("DITTO_EXAMPLE_JSON", &example_json)
         .env("GEPA_DATA_ID", id.to_string())
         .env("GEPA_SPLIT", split_str)
         .env("GEPA_EXAMPLE_JSON", &example_json);
@@ -237,7 +240,7 @@ pub(crate) fn eval_one(
         }
     }
 
-    let (parsed_score, objectives) = parse_gepa_markers(&out.stdout);
+    let (parsed_score, objectives) = parse_score_markers(&out.stdout);
     let score = if out.timed_out {
         0.0
     } else if let Some(s) = parsed_score {
@@ -314,19 +317,25 @@ fn shell_command(script: &str) -> Command {
     }
 }
 
-/// Parse `GEPA_SCORE=<f64>` and `GEPA_SCORES={<json>}` lines from stdout (last match wins).
-pub(crate) fn parse_gepa_markers(stdout: &str) -> (Option<f64>, Option<Objectives>) {
+/// Parse `DITTO_SCORE=<f64>` / `DITTO_SCORES={<json>}` (or legacy `GEPA_SCORE=` /
+/// `GEPA_SCORES=`) lines from stdout (last match wins).
+pub(crate) fn parse_score_markers(stdout: &str) -> (Option<f64>, Option<Objectives>) {
     let mut score = None;
     let mut objectives = None;
     for raw_line in stdout.lines() {
         let line = raw_line.trim();
-        if let Some(rest) = line.strip_prefix("GEPA_SCORE=") {
+        if let Some(rest) = line
+            .strip_prefix("DITTO_SCORE=")
+            .or_else(|| line.strip_prefix("GEPA_SCORE="))
+        {
             if let Ok(val) = rest.trim().parse::<f64>()
                 && val.is_finite()
             {
                 score = Some(val);
             }
-        } else if let Some(rest) = line.strip_prefix("GEPA_SCORES=")
+        } else if let Some(rest) = line
+            .strip_prefix("DITTO_SCORES=")
+            .or_else(|| line.strip_prefix("GEPA_SCORES="))
             && let Ok(map) = serde_json::from_str::<BTreeMap<String, f64>>(rest.trim())
             && map.values().all(|v| v.is_finite())
         {
@@ -334,4 +343,22 @@ pub(crate) fn parse_gepa_markers(stdout: &str) -> (Option<f64>, Option<Objective
         }
     }
     (score, objectives)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_score_markers;
+
+    #[test]
+    fn parses_both_ditto_and_legacy_gepa_markers() {
+        let legacy = "log\nGEPA_SCORE=0.75\nGEPA_SCORES={\"acc\": 0.75}\n";
+        let (s1, o1) = parse_score_markers(legacy);
+        assert_eq!(s1, Some(0.75));
+        assert_eq!(o1.unwrap()["acc"], 0.75);
+
+        let mixed = "GEPA_SCORE=0.25\nDITTO_SCORE=0.90\nDITTO_SCORES={\"speed\": 1.5}\n";
+        let (s2, o2) = parse_score_markers(mixed);
+        assert_eq!(s2, Some(0.90));
+        assert_eq!(o2.unwrap()["speed"], 1.5);
+    }
 }

@@ -1,0 +1,18 @@
+[package]
+name = "ditto-cli"
+description = "`ditto` binary: run a task file, stream NDJSON events, checkpoint/resume"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ditto"
+path = "src/main.rs"
+
+[dependencies]
+ditto-core.workspace = true
+ditto-reflect.workspace = true
+ditto-eval.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true

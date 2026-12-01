@@ -9,12 +9,12 @@ use std::thread;
 
 use serde_json::{Value, json};
 
-fn gepa_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_gepa")
+fn ditto_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_ditto")
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("gepa_cli_test_{name}_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ditto_cli_test_{name}_{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -24,7 +24,7 @@ fn temp_dir(name: &str) -> PathBuf {
 fn init_and_convert_legacy_task_work() {
     let dir = temp_dir("init_convert");
     let init_path = dir.join("demo.task.json");
-    let st = Command::new(gepa_bin())
+    let st = Command::new(ditto_bin())
         .args(["init", "demo", "--mode", "multi", "--eval", "command-json", "-o"])
         .arg(&init_path)
         .status()
@@ -55,7 +55,7 @@ fn init_and_convert_legacy_task_work() {
     )
     .unwrap();
 
-    let st2 = Command::new(gepa_bin())
+    let st2 = Command::new(ditto_bin())
         .args(["convert"])
         .arg(&legacy_path)
         .args(["-o"])
@@ -91,7 +91,7 @@ fn init_and_convert_legacy_task_work() {
         .unwrap(),
     )
     .unwrap();
-    let st3 = Command::new(gepa_bin())
+    let st3 = Command::new(ditto_bin())
         .args(["convert"])
         .arg(&kb_legacy_path)
         .args(["-o"])
@@ -147,11 +147,11 @@ fn end_to_end_run_resume_status_and_stop() {
 
     // Shell check scores 1.0 iff solution.txt contains "good", 0.0 otherwise.
     #[cfg(windows)]
-    let check_cmd = "findstr /C:\"good\" solution.txt >nul && echo GEPA_SCORE=1.0 || echo GEPA_SCORE=0.0";
+    let check_cmd = "findstr /C:\"good\" solution.txt >nul && echo DITTO_SCORE=1.0 || echo DITTO_SCORE=0.0";
     #[cfg(unix)]
-    let check_cmd = "grep -q good solution.txt && echo GEPA_SCORE=1.0 || echo GEPA_SCORE=0.0";
+    let check_cmd = "grep -q good solution.txt && echo DITTO_SCORE=1.0 || echo DITTO_SCORE=0.0";
 
-    // Legacy single-mode task auto-detected by `gepa run`.
+    // Legacy single-mode task auto-detected by `ditto run`.
     let legacy_task = json!({
         "name": "toy",
         "mode": "single",
@@ -166,7 +166,7 @@ fn end_to_end_run_resume_status_and_stop() {
     fs::write(&task_path, serde_json::to_string_pretty(&legacy_task).unwrap()).unwrap();
 
     // 1) Budget 0: seed evaluation only.
-    let out0 = Command::new(gepa_bin())
+    let out0 = Command::new(ditto_bin())
         .args(["run"])
         .arg(&task_path)
         .args(["--run-dir"])
@@ -182,7 +182,7 @@ fn end_to_end_run_resume_status_and_stop() {
     assert!(run_dir.join("summary.json").exists());
 
     // 2) Resume with higher budget and mock LM server: finds "good" with val_score=1.0.
-    let out1 = Command::new(gepa_bin())
+    let out1 = Command::new(ditto_bin())
         .args(["run"])
         .arg(&task_path)
         .args(["--run-dir"])
@@ -199,8 +199,8 @@ fn end_to_end_run_resume_status_and_stop() {
     let best_txt = fs::read_to_string(run_dir.join("best").join("target.txt")).unwrap();
     assert_eq!(best_txt, "good");
 
-    // 3) Check `gepa status` first-line summary.
-    let st_out = Command::new(gepa_bin())
+    // 3) Check `ditto status` first-line summary.
+    let st_out = Command::new(ditto_bin())
         .args(["status"])
         .arg(&run_dir)
         .output()
@@ -208,11 +208,11 @@ fn end_to_end_run_resume_status_and_stop() {
     assert!(st_out.status.success());
     let status_s = String::from_utf8_lossy(&st_out.stdout);
     let line1 = status_s.lines().next().unwrap();
-    assert!(line1.starts_with("gepa status: "), "line1={line1}");
+    assert!(line1.starts_with("ditto status: "), "line1={line1}");
     assert!(line1.contains("val=1.0000"), "line1={line1}");
 
-    // 4) Check `gepa stop` creates STOP sentinel.
-    let stop_out = Command::new(gepa_bin())
+    // 4) Check `ditto stop` creates STOP sentinel.
+    let stop_out = Command::new(ditto_bin())
         .args(["stop"])
         .arg(&run_dir)
         .output()

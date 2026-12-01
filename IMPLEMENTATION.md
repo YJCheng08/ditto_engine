@@ -1,6 +1,6 @@
-# gepa-rs 具体实现说明
+# Ditto Engine (`ditto_engine`) 具体实现说明
 
-本文面向贡献者与深度使用者，说明 `gepa-rs` 的模块划分、算法细节（对应 Python 版 `gepa 0.1.4` 的 `optimize_anything` 核心逻辑）、工程防坑实现以及源码索引。  
+本文面向贡献者与深度使用者，说明 `ditto` 的模块划分、算法细节（核心算法对应 Python 版 `gepa 0.1.4` 的 `optimize_anything` 逻辑）、工程防坑实现以及源码索引。  
 如需快速上手 CLI 与任务配置，请先阅读 [README.md](README.md)。
 
 ---
@@ -11,16 +11,16 @@
 
 ```mermaid
 flowchart LR
-    CLI["gepa-cli<br/>CLI / TaskSpec / Legacy 兼容 / 原子存盘"] --> Eval["gepa-eval<br/>command_json / shell_check / http<br/>线程池并发 + 进程树强杀"]
-    CLI --> Reflect["gepa-reflect<br/>Prompt 渲染 / &lt;think&gt; 剥离 / 代码块提取<br/>OpenAI 同步客户端"]
-    CLI --> Core["gepa-core (Sans-IO 内核)<br/>Engine / State / Pareto / Merge / Rng"]
+    CLI["ditto-cli<br/>CLI / TaskSpec / Legacy 兼容 / 原子存盘"] --> Eval["ditto-eval<br/>command_json / shell_check / http<br/>线程池并发 + 进程树强杀"]
+    CLI --> Reflect["ditto-reflect<br/>Prompt 渲染 / &lt;think&gt; 剥离 / 代码块提取<br/>OpenAI 同步客户端"]
+    CLI --> Core["ditto-core (Sans-IO 内核)<br/>Engine / State / Pareto / Merge / Rng"]
     Eval -.->|EvalBatch| Core
     Reflect -.->|Candidate diff| Core
 ```
 
-### 为什么 `gepa-core` 采用 Sans-IO 设计？
+### 为什么 `ditto-core` 采用 Sans-IO 设计？
 
-[gepa-core](gepa-core/Cargo.toml) 仅依赖 `serde` 与 `serde_json`，**零网络请求、零文件读写、零线程调度、零大模型客户端**。所有外部副作用全部收敛在 [Adapter](gepa-core/src/engine.rs#L37-L43) Trait 的三个方法上：
+[ditto-core](ditto-core/Cargo.toml) 仅依赖 `serde` 与 `serde_json`，**零网络请求、零文件读写、零线程调度、零大模型客户端**。所有外部副作用全部收敛在 [Adapter](ditto-core/src/engine.rs#L37-L43) Trait 的三个方法上：
 
 ```rust
 pub trait Adapter {
@@ -31,29 +31,29 @@ pub trait Adapter {
 ```
 
 这样带来的直接收益：
-1. **宿主无关**：上层可以是 `gepa-cli`，也可以直接把 `gepa-core` 嵌入任意 Rust Agent / 测试框架中，用内存函数替代进程和 HTTP 调用。
-2. **数据零拷贝/低耦合**：`gepa-core` 不存储任何样本原文，只通过 `DataId`（`0..train_len` 与 `0..val_len` 下标）向 `Adapter` 请求评估。
+1. **宿主无关**：上层可以是 `ditto-cli`，也可以直接把 `ditto-core` 嵌入任意 Rust Agent / 测试框架中，用内存函数替代进程和 HTTP 调用。
+2. **数据零拷贝/低耦合**：`ditto-core` 不存储任何样本原文，只通过 `DataId`（`0..train_len` 与 `0..val_len` 下标）向 `Adapter` 请求评估。
 3. **完全确定性与可快照**：整个搜索过程与外部 IO 隔离，序列化 `Engine` 即等于保存完整搜索状态。
 
-### 在 Rust 中直接嵌入 `gepa-core` 示例
+### 在 Rust 中直接嵌入 `ditto-core` 示例
 
 ```rust
 use std::collections::BTreeMap;
-use gepa_core::strategies::Stop;
-use gepa_core::{Adapter, Candidate, Config, DataId, Engine, EvalBatch, Split};
+use ditto_core::strategies::Stop;
+use ditto_core::{Adapter, Candidate, Config, DataId, Engine, EvalBatch, Split};
 use serde_json::json;
 
 struct MyAdapter;
 
 impl Adapter for MyAdapter {
-    fn evaluate(&mut self, c: &Candidate, _: Split, ids: &[DataId], traces: bool) -> gepa_core::Result<EvalBatch> {
+    fn evaluate(&mut self, c: &Candidate, _: Split, ids: &[DataId], traces: bool) -> ditto_core::Result<EvalBatch> {
         let prompt = &c["system_prompt"];
         let scores = ids.iter().map(|&id| if prompt.contains(&id.to_string()) { 1.0 } else { 0.0 }).collect();
         let feedback = if traces { ids.iter().map(|&id| json!({"want": id})).collect() } else { vec![] };
         Ok(EvalBatch { scores, feedback, ..Default::default() })
     }
 
-    fn propose(&mut self, parent: &Candidate, _: &[DataId], eval: &EvalBatch, comps: &[String]) -> gepa_core::Result<BTreeMap<String, String>> {
+    fn propose(&mut self, parent: &Candidate, _: &[DataId], eval: &EvalBatch, comps: &[String]) -> ditto_core::Result<BTreeMap<String, String>> {
         let comp = &comps[0];
         let mut next = parent[comp].clone();
         if let Some((fb, _)) = eval.feedback.iter().zip(&eval.scores).find(|(_, s)| **s < 1.0) {
@@ -63,7 +63,7 @@ impl Adapter for MyAdapter {
     }
 }
 
-fn run_example() -> gepa_core::Result<()> {
+fn run_example() -> ditto_core::Result<()> {
     let mut adapter = MyAdapter;
     let seed = Candidate::from([("system_prompt".into(), "init:".into())]);
     let cfg = Config {
@@ -82,7 +82,7 @@ fn run_example() -> gepa_core::Result<()> {
 
 ## 2. 核心状态与帕累托前沿机制
 
-相关源码：[gepa-core/src/state.rs](gepa-core/src/state.rs)、[gepa-core/src/pareto.rs](gepa-core/src/pareto.rs)。
+相关源码：[ditto-core/src/state.rs](ditto-core/src/state.rs)、[ditto-core/src/pareto.rs](ditto-core/src/pareto.rs)。
 
 ### 2.1 `State` 数据结构
 
@@ -120,7 +120,7 @@ fn run_example() -> gepa_core::Result<()> {
 
 ## 3. 单步进化循环详解（`Engine::step`）
 
-相关源码：[gepa-core/src/engine.rs](gepa-core/src/engine.rs)、[gepa-core/src/strategies.rs](gepa-core/src/strategies.rs)、[gepa-core/src/merge.rs](gepa-core/src/merge.rs)。
+相关源码：[ditto-core/src/engine.rs](ditto-core/src/engine.rs)、[ditto-core/src/strategies.rs](ditto-core/src/strategies.rs)、[ditto-core/src/merge.rs](ditto-core/src/merge.rs)。
 
 ```mermaid
 flowchart TD
@@ -158,9 +158,9 @@ flowchart TD
 
 ---
 
-## 4. 评估器（`gepa-eval`）的关键工程实现
+## 4. 评估器（`ditto-eval`）的关键工程实现
 
-相关源码：[gepa-eval/src/process.rs](gepa-eval/src/process.rs)、[command.rs](gepa-eval/src/command.rs)、[workspace.rs](gepa-eval/src/workspace.rs)、[http.rs](gepa-eval/src/http.rs)、[lib.rs](gepa-eval/src/lib.rs)。
+相关源码：[ditto-eval/src/process.rs](ditto-eval/src/process.rs)、[command.rs](ditto-eval/src/command.rs)、[workspace.rs](ditto-eval/src/workspace.rs)、[http.rs](ditto-eval/src/http.rs)、[lib.rs](ditto-eval/src/lib.rs)。
 
 1. **防管道死锁与跨平台进程树强杀（`process.rs`）**：
    - 在 Windows/Unix 上，单纯 `child.wait_with_output()` 或直接杀父进程会导致衍生孙进程继续持有 `stdout`/`stderr` 管道句柄而永久卡死。
@@ -173,15 +173,16 @@ flowchart TD
    - 每个评估样本使用独立临时目录（`TempWorkspace` RAII `Drop` 自动清理），复制 `template_dir` 时自动跳过 `.git` 与 `target`。
    - 严格校验 `targets` 与 `protect` 相对路径，拒绝绝对路径与 `..` 目录穿越。
    - 在写入候选文件前为 `protect` 路径建立字节快照；若 `targets` 试图覆盖受保护路径，或在 `check` 执行期间修改/删除了受保护文件，直接判 `0.0` 分并在 `side_info` 中记录 `violation`。
+   - 同时注入 `DITTO_*` 与兼容旧版 `GEPA_*` 环境变量，并解析 `DITTO_SCORE=` / `DITTO_SCORES=`（兼容 `GEPA_SCORE=` / `GEPA_SCORES=`）。
    - Windows 下通过 `CommandExt::raw_arg(format!("/d /s /c \"{script}\""))` 调用 `cmd.exe`，彻底避免 Rust 默认 MSVC 参数转义把命令中的双引号 `"` 破坏成 `\"`（导致 JSON 字符串解析失败）。
 4. **保序线程池并发（`lib.rs` `run_parallel`）**：
    - 使用 `std::thread::scope` + `AtomicUsize` 原子下标领取任务，结果按原下标写入预分配槽位，保证 `EvalBatch` 的 `scores` / `objectives` / `feedback` 始终与传入 `ids` 严格对齐。
 
 ---
 
-## 5. 反射器（`gepa-reflect`）的关键工程实现
+## 5. 反射器（`ditto-reflect`）的关键工程实现
 
-相关源码：[gepa-reflect/src/template.rs](gepa-reflect/src/template.rs)、[extract.rs](gepa-reflect/src/extract.rs)、[lineage.rs](gepa-reflect/src/lineage.rs)、[client.rs](gepa-reflect/src/client.rs)、[lib.rs](gepa-reflect/src/lib.rs)。
+相关源码：[ditto-reflect/src/template.rs](ditto-reflect/src/template.rs)、[extract.rs](ditto-reflect/src/extract.rs)、[lineage.rs](ditto-reflect/src/lineage.rs)、[client.rs](ditto-reflect/src/client.rs)、[lib.rs](ditto-reflect/src/lib.rs)。
 
 1. **确定性反馈渲染与脱敏（`template.rs`）**：
    - Workspace 中为 `serde_json` 开启了 `preserve_order`（底层 `IndexMap`），使评估器返回的 `side_info` 键序在渲染成 Markdown 时保持原样，不会因哈希/字母重排破坏提示词一致性。
@@ -195,17 +196,17 @@ flowchart TD
    - 对 HTTP `429`、`5xx` 及传输层瞬态错误自动按 `200ms * attempt` 退避重试；同时针对 SGLang `--reasoning-parser qwen3` 在推理耗尽 token 时返回 `content: null` 的情况给出明确报错。
    - `should_bypass_proxy` 识别 `localhost`、`127.*`、`::1` 及 RFC1918 私网段（`10.*`、`172.16–31.*`、`192.168.*`），显式关闭 `try_proxy_from_env` 避免企业代理拦截本地/内网推理机。
 4. **全量谱系记忆与重复提案拦截（`lineage.rs`）**：
-   - `Lineage` 记录所有已评估候选（包括被拒绝的子代）的得分、子指标与一行失败摘要，并在 `gepa-cli` 中随 `lineage.json` 持久化、`sync_state` 与 `State` 保持同步。
+   - `Lineage` 记录所有已评估候选（包括被拒绝的子代）的得分、子指标与一行失败摘要，并在 `ditto-cli` 中随 `lineage.json` 持久化、`sync_state` 与 `State` 保持同步。
    - `render_context` 为当前父代按需拼装三路上下文（`Trial History & Rejected Edits`、`Best Accepted Branch`、`Sub-Metric Leaders`，相同榜首自动去重引用，总长度限 12 KB），并由 `Reflector::propose` 在评估前拦截与父代或已评估候选完全相同的提案（最多重问 2 次）。可通过 `PromptConfig::lineage = false` 关闭。
 
 ---
 
-## 6. 断点续跑、原子存盘与旧配置兼容（`gepa-cli`）
+## 6. 断点续跑、原子存盘与旧配置兼容（`ditto-cli`）
 
-相关源码：[gepa-cli/src/schema.rs](gepa-cli/src/schema.rs)、[legacy.rs](gepa-cli/src/legacy.rs)、[runner.rs](gepa-cli/src/runner.rs)、[main.rs](gepa-cli/src/main.rs)。
+相关源码：[ditto-cli/src/schema.rs](ditto-cli/src/schema.rs)、[legacy.rs](ditto-cli/src/legacy.rs)、[runner.rs](ditto-cli/src/runner.rs)、[main.rs](ditto-cli/src/main.rs)。
 
 1. **完全可恢复的确定性状态**：
-   - `gepa-core::rng::Rng` 内置可序列化的 `SplitMix64` 状态机，`State` 全量采用 `BTreeMap`/`BTreeSet`。
+   - `ditto_core::rng::Rng` 内置可序列化的 `SplitMix64` 状态机，`State` 全量采用 `BTreeMap`/`BTreeSet`。
    - `runner.rs` 在初始化及每步 `step()` 后通过 `write_atomic`（写入同目录 `.tmp.<pid>` → `sync_all()` → `fs::rename` 原子替换）更新 `checkpoint.json`、`best_candidate.json` 与 `best/<comp>.txt`，并同步向 `stdout` 与 `run.log` 输出 UTF-8 NDJSON。
    - 重新运行同一 `--run-dir` 时，反序列化 `checkpoint.json` 后仅覆盖新的 `stop` 上限（如追加 `--budget`），即可无缝接续随机数流与 Epoch 采样位置；若已满足停止条件则直接进入 test 评测并输出 `summary.json`。
 2. **数据模式与单池自动切分（`schema.rs`）**：
@@ -220,26 +221,26 @@ flowchart TD
 
 | Crate | 文件 | 核心内容 |
 | :--- | :--- | :--- |
-| `gepa-core` | [src/lib.rs](gepa-core/src/lib.rs) | 公共导出与 `Error`/`Result` 类型 |
-| `gepa-core` | [src/engine.rs](gepa-core/src/engine.rs) | `Adapter` Trait、`Config`、`Event`、`Engine` 主循环与防御性校验 |
-| `gepa-core` | [src/state.rs](gepa-core/src/state.rs) | `Candidate`、`State`、`FrontierType` 四种帕累托前沿维护 |
-| `gepa-core` | [src/pareto.rs](gepa-core/src/pareto.rs) | `remove_dominated` 支配剪枝与 `sample_front` 前沿加权采样 |
-| `gepa-core` | [src/merge.rs](gepa-core/src/merge.rs) | 共同祖先搜索、组件级三路合并与 `subsample` 分层预筛 |
-| `gepa-core` | [src/strategies.rs](gepa-core/src/strategies.rs) | `CandidateSelector`、`ComponentSelector`、`EpochSampler`、`Acceptance`、`Selection`、`Stop` |
-| `gepa-core` | [src/rng.rs](gepa-core/src/rng.rs) | 可序列化 `SplitMix64` 确定性伪随机数生成器 |
-| `gepa-core` | [tests/engine.rs](gepa-core/tests/engine.rs) | 端到端确定性、快照回放、支配剪枝与合并单测 |
-| `gepa-eval` | [src/lib.rs](gepa-eval/src/lib.rs) | `EvalConfig`、`Evaluator`、`AnyEvaluator` 与 `run_parallel` 线程池 |
-| `gepa-eval` | [src/process.rs](gepa-eval/src/process.rs) | 跨平台管道并发排空与超时进程树强杀 |
-| `gepa-eval` | [src/command.rs](gepa-eval/src/command.rs) | `command_json` 子进程 JSON 协议与逆序行解析 |
-| `gepa-eval` | [src/workspace.rs](gepa-eval/src/workspace.rs) | `shell_check` 隔离工作区、`protect` 快照校验与 `GEPA_SCORE(S)` 解析 |
-| `gepa-eval` | [src/http.rs](gepa-eval/src/http.rs) | `http` 同步评估客户端与内网代理绕过 |
-| `gepa-reflect` | [src/lib.rs](gepa-reflect/src/lib.rs) | `Reflector` 门面与反射单测 |
-| `gepa-reflect` | [src/template.rs](gepa-reflect/src/template.rs) | `PromptConfig`、`format_feedback` 有序渲染与 `hide_keys` |
-| `gepa-reflect` | [src/lineage.rs](gepa-reflect/src/lineage.rs) | 全量谱系评估记忆、紧凑 Diff 与三合一反思上下文渲染 |
-| `gepa-reflect` | [src/extract.rs](gepa-reflect/src/extract.rs) | `strip_thinking` 与嵌套反引号代码块提取 |
-| `gepa-reflect` | [src/client.rs](gepa-reflect/src/client.rs) | `LmClient`、`LmConfig`、`OpenAiClient` 重试与代理旁路 |
-| `gepa-cli` | [src/main.rs](gepa-cli/src/main.rs) | `clap` CLI 子命令与 `init` 脚手架生成 |
-| `gepa-cli` | [src/schema.rs](gepa-cli/src/schema.rs) | `TaskSpec` v1、`LoadedTask` 路径解析与数据集切分 |
-| `gepa-cli` | [src/legacy.rs](gepa-cli/src/legacy.rs) | `gepa_plugin` 旧版任务自动识别与 `convert` 转换 |
-| `gepa-cli` | [src/runner.rs](gepa-cli/src/runner.rs) | `CliAdapter`、原子存盘、`run` / `status` / `stop` 实现 |
-| `gepa-cli` | [tests/cli.rs](gepa-cli/tests/cli.rs) | `init` / `convert` / `run` / `resume` / `status` / `stop` 集成测试 |
+| `ditto-core` | [src/lib.rs](ditto-core/src/lib.rs) | 公共导出与 `Error`/`Result` 类型 |
+| `ditto-core` | [src/engine.rs](ditto-core/src/engine.rs) | `Adapter` Trait、`Config`、`Event`、`Engine` 主循环与防御性校验 |
+| `ditto-core` | [src/state.rs](ditto-core/src/state.rs) | `Candidate`、`State`、`FrontierType` 四种帕累托前沿维护 |
+| `ditto-core` | [src/pareto.rs](ditto-core/src/pareto.rs) | `remove_dominated` 支配剪枝与 `sample_front` 前沿加权采样 |
+| `ditto-core` | [src/merge.rs](ditto-core/src/merge.rs) | 共同祖先搜索、组件级三路合并与 `subsample` 分层预筛 |
+| `ditto-core` | [src/strategies.rs](ditto-core/src/strategies.rs) | `CandidateSelector`、`ComponentSelector`、`EpochSampler`、`Acceptance`、`Selection`、`Stop` |
+| `ditto-core` | [src/rng.rs](ditto-core/src/rng.rs) | 可序列化 `SplitMix64` 确定性伪随机数生成器 |
+| `ditto-core` | [tests/engine.rs](ditto-core/tests/engine.rs) | 端到端确定性、快照回放、支配剪枝与合并单测 |
+| `ditto-eval` | [src/lib.rs](ditto-eval/src/lib.rs) | `EvalConfig`、`Evaluator`、`AnyEvaluator` 与 `run_parallel` 线程池 |
+| `ditto-eval` | [src/process.rs](ditto-eval/src/process.rs) | 跨平台管道并发排空与超时进程树强杀 |
+| `ditto-eval` | [src/command.rs](ditto-eval/src/command.rs) | `command_json` 子进程 JSON 协议与逆序行解析 |
+| `ditto-eval` | [src/workspace.rs](ditto-eval/src/workspace.rs) | `shell_check` 隔离工作区、`protect` 快照校验与 `DITTO_SCORE(S)` / `GEPA_SCORE(S)` 解析 |
+| `ditto-eval` | [src/http.rs](ditto-eval/src/http.rs) | `http` 同步评估客户端与内网代理绕过 |
+| `ditto-reflect` | [src/lib.rs](ditto-reflect/src/lib.rs) | `Reflector` 门面与反射单测 |
+| `ditto-reflect` | [src/template.rs](ditto-reflect/src/template.rs) | `PromptConfig`、`format_feedback` 有序渲染与 `hide_keys` |
+| `ditto-reflect` | [src/lineage.rs](ditto-reflect/src/lineage.rs) | 全量谱系评估记忆、紧凑 Diff 与三合一反思上下文渲染 |
+| `ditto-reflect` | [src/extract.rs](ditto-reflect/src/extract.rs) | `strip_thinking` 与嵌套反引号代码块提取 |
+| `ditto-reflect` | [src/client.rs](ditto-reflect/src/client.rs) | `LmClient`、`LmConfig`、`OpenAiClient` 重试与代理旁路 |
+| `ditto-cli` | [src/main.rs](ditto-cli/src/main.rs) | `clap` CLI 子命令与 `init` 脚手架生成 |
+| `ditto-cli` | [src/schema.rs](ditto-cli/src/schema.rs) | `TaskSpec` v1、`LoadedTask` 路径解析与数据集切分 |
+| `ditto-cli` | [src/legacy.rs](ditto-cli/src/legacy.rs) | `gepa_plugin` 旧版任务自动识别与 `convert` 转换 |
+| `ditto-cli` | [src/runner.rs](ditto-cli/src/runner.rs) | `CliAdapter`、原子存盘、`run` / `status` / `stop` 实现 |
+| `ditto-cli` | [tests/cli.rs](ditto-cli/tests/cli.rs) | `init` / `convert` / `run` / `resume` / `status` / `stop` 集成测试 |

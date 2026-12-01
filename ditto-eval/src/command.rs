@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use gepa_core::{Candidate, DataId, Split};
+use ditto_core::{Candidate, DataId, Split};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -63,7 +63,7 @@ pub(crate) fn eval_one(
     id: DataId,
     example: &Value,
     capture_traces: bool,
-) -> gepa_core::Result<SingleEval> {
+) -> ditto_core::Result<SingleEval> {
     if cfg.program.trim().is_empty() {
         return Err("command_json evaluator requires a non-empty `program`".into());
     }

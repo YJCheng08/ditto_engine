@@ -5,11 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
-use gepa_core::Candidate;
-use gepa_core::rng::Rng;
-use gepa_core::strategies::Stop;
-use gepa_eval::EvalConfig;
-use gepa_reflect::{LmConfig, PromptConfig};
+use ditto_core::Candidate;
+use ditto_core::rng::Rng;
+use ditto_core::strategies::Stop;
+use ditto_eval::EvalConfig;
+use ditto_reflect::{LmConfig, PromptConfig};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -19,8 +19,8 @@ fn default_schema_version() -> u32 {
     1
 }
 
-pub fn default_engine_config() -> gepa_core::Config {
-    gepa_core::Config {
+pub fn default_engine_config() -> ditto_core::Config {
+    ditto_core::Config {
         stop: Stop {
             max_metric_calls: Some(150),
             ..Default::default()
@@ -73,7 +73,7 @@ pub struct TaskSpec {
     pub evaluator: EvalConfig,
     pub reflector: ReflectorSpec,
     #[serde(default = "default_engine_config")]
-    pub engine: gepa_core::Config,
+    pub engine: ditto_core::Config,
 }
 
 impl Default for TaskSpec {
@@ -105,7 +105,7 @@ pub struct LoadedTask {
     pub warnings: Vec<String>,
 }
 
-pub fn load_task_from_file(path: &Path) -> gepa_core::Result<LoadedTask> {
+pub fn load_task_from_file(path: &Path) -> ditto_core::Result<LoadedTask> {
     let raw_text = fs::read_to_string(path)
         .map_err(|e| format!("failed to read task file `{}`: {e}", path.display()))?;
     let raw_val: Value = serde_json::from_str(&raw_text)
@@ -132,7 +132,7 @@ pub fn resolve_loaded_task(
     spec: &mut TaskSpec,
     task_dir: &Path,
     warnings: Vec<String>,
-) -> gepa_core::Result<LoadedTask> {
+) -> ditto_core::Result<LoadedTask> {
     let mut seed = spec.seed.clone();
     for (comp, rel) in &spec.seed_files {
         if seed.contains_key(comp) {
@@ -175,8 +175,8 @@ pub fn resolve_loaded_task(
     })
 }
 
-fn load_datasets(spec: &TaskSpec, task_dir: &Path) -> gepa_core::Result<(Vec<Value>, Vec<Value>, Vec<Value>)> {
-    let load_opt = |inline: &Option<Vec<Value>>, path: &Option<PathBuf>| -> gepa_core::Result<Option<Vec<Value>>> {
+fn load_datasets(spec: &TaskSpec, task_dir: &Path) -> ditto_core::Result<(Vec<Value>, Vec<Value>, Vec<Value>)> {
+    let load_opt = |inline: &Option<Vec<Value>>, path: &Option<PathBuf>| -> ditto_core::Result<Option<Vec<Value>>> {
         if let Some(items) = inline {
             return Ok(Some(items.clone()));
         }
@@ -240,7 +240,7 @@ fn load_datasets(spec: &TaskSpec, task_dir: &Path) -> gepa_core::Result<(Vec<Val
     }
 }
 
-fn read_dataset_file(path: &Path) -> gepa_core::Result<Vec<Value>> {
+fn read_dataset_file(path: &Path) -> ditto_core::Result<Vec<Value>> {
     let text = fs::read_to_string(path)
         .map_err(|e| format!("failed to read dataset `{}`: {e}", path.display()))?;
     let trimmed = text.trim();

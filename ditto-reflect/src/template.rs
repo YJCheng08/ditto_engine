@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use gepa_core::{Candidate, DataId, EvalBatch};
+use ditto_core::{Candidate, DataId, EvalBatch};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

@@ -1,6 +1,6 @@
-//! Evaluators (`gepa_core::Adapter::evaluate`): command JSON protocol, isolated
-//! workspace shell check (`GEPA_SCORE`/`GEPA_SCORES`), and HTTP evaluator with
-//! bounded thread concurrency and process-tree timeout kills.
+//! Evaluators (`ditto_core::Adapter::evaluate`): command JSON protocol, isolated
+//! workspace shell check (`DITTO_SCORE`/`DITTO_SCORES`, legacy `GEPA_SCORE`/`GEPA_SCORES`),
+//! and HTTP evaluator with bounded thread concurrency and process-tree timeout kills.
 
 pub mod command;
 pub mod http;
@@ -10,8 +10,8 @@ pub mod workspace;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use gepa_core::state::Objectives;
-use gepa_core::{Candidate, DataId, EvalBatch, Split};
+use ditto_core::state::Objectives;
+use ditto_core::{Candidate, DataId, EvalBatch, Split};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -65,7 +65,7 @@ pub trait Evaluator: Send + Sync {
         ids: &[DataId],
         examples: &[Value],
         capture_traces: bool,
-    ) -> gepa_core::Result<EvalBatch>;
+    ) -> ditto_core::Result<EvalBatch>;
 }
 
 /// Ready-to-use evaluator constructed from [`EvalConfig`].
@@ -86,7 +86,7 @@ impl AnyEvaluator {
         id: DataId,
         example: &Value,
         capture_traces: bool,
-    ) -> gepa_core::Result<SingleEval> {
+    ) -> ditto_core::Result<SingleEval> {
         match &self.config {
             EvalConfig::CommandJson(cfg) => command::eval_one(cfg, candidate, split, id, example, capture_traces),
             EvalConfig::ShellCheck(cfg) => workspace::eval_one(cfg, candidate, split, id, example, capture_traces),
@@ -103,7 +103,7 @@ impl Evaluator for AnyEvaluator {
         ids: &[DataId],
         examples: &[Value],
         capture_traces: bool,
-    ) -> gepa_core::Result<EvalBatch> {
+    ) -> ditto_core::Result<EvalBatch> {
         if ids.len() != examples.len() {
             return Err(format!("evaluator id/example length mismatch: {} vs {}", ids.len(), examples.len()).into());
         }
@@ -156,9 +156,9 @@ impl Evaluator for AnyEvaluator {
 }
 
 /// Evaluate `items` items with up to `concurrency` worker threads and return results in index order.
-pub(crate) fn run_parallel<F>(concurrency: usize, items: usize, f: F) -> gepa_core::Result<Vec<SingleEval>>
+pub(crate) fn run_parallel<F>(concurrency: usize, items: usize, f: F) -> ditto_core::Result<Vec<SingleEval>>
 where
-    F: Fn(usize) -> gepa_core::Result<SingleEval> + Sync,
+    F: Fn(usize) -> ditto_core::Result<SingleEval> + Sync,
 {
     let workers = concurrency.max(1).min(items.max(1));
     if workers <= 1 || items <= 1 {
@@ -166,8 +166,8 @@ where
     }
 
     let next = AtomicUsize::new(0);
-    let mut slots: Vec<Option<gepa_core::Result<SingleEval>>> = (0..items).map(|_| None).collect();
-    let slot_refs: Vec<std::sync::Mutex<Option<gepa_core::Result<SingleEval>>>> =
+    let mut slots: Vec<Option<ditto_core::Result<SingleEval>>> = (0..items).map(|_| None).collect();
+    let slot_refs: Vec<std::sync::Mutex<Option<ditto_core::Result<SingleEval>>>> =
         slots.drain(..).map(std::sync::Mutex::new).collect();
 
     thread::scope(|s| {
@@ -217,7 +217,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("gepa_eval_test_{name}_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ditto_eval_test_{name}_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -229,9 +229,9 @@ mod tests {
         fs::write(tpl.join("locked.txt"), b"immutable").unwrap();
 
         #[cfg(windows)]
-        let cmd = "echo GEPA_SCORE=%GEPA_DATA_ID%.0& echo GEPA_SCORES={\"len\":2.0}& type answer.txt".to_string();
+        let cmd = "echo DITTO_SCORE=%DITTO_DATA_ID%.0& echo DITTO_SCORES={\"len\":2.0}& type answer.txt".to_string();
         #[cfg(unix)]
-        let cmd = "echo GEPA_SCORE=${GEPA_DATA_ID}.0; echo 'GEPA_SCORES={\"len\":2.0}'; cat answer.txt".to_string();
+        let cmd = "echo DITTO_SCORE=${DITTO_DATA_ID}.0; echo 'DITTO_SCORES={\"len\":2.0}'; cat answer.txt".to_string();
 
         let eval = AnyEvaluator::new(EvalConfig::ShellCheck(ShellCheckConfig {
             check: cmd,

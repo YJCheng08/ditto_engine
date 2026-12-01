@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use gepa_core::strategies::Stop;
-use gepa_eval::{EvalConfig, JsonCommandConfig, ShellCheckConfig};
-use gepa_reflect::{LmConfig, PromptConfig};
+use ditto_core::strategies::Stop;
+use ditto_eval::{EvalConfig, JsonCommandConfig, ShellCheckConfig};
+use ditto_reflect::{LmConfig, PromptConfig};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -49,7 +49,7 @@ pub fn convert_legacy(
     legacy: LegacyTask,
     task_dir: &Path,
     python_bin: Option<&str>,
-) -> gepa_core::Result<(TaskSpec, Vec<String>)> {
+) -> ditto_core::Result<(TaskSpec, Vec<String>)> {
     let mut warnings = Vec::new();
     let mode = match legacy.mode.as_deref().unwrap_or("generalize") {
         "generalize" => DataMode::Generalize,
@@ -175,7 +175,7 @@ pub fn convert_legacy(
     Ok((spec, warnings))
 }
 
-fn parse_legacy_test(raw: Option<Value>, warnings: &mut Vec<String>) -> gepa_core::Result<Option<PathBuf>> {
+fn parse_legacy_test(raw: Option<Value>, warnings: &mut Vec<String>) -> ditto_core::Result<Option<PathBuf>> {
     match raw {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(PathBuf::from(s))),
@@ -205,7 +205,7 @@ fn normalize_seed(
     candidate_kind: &str,
     workspace: Option<&Path>,
     target: Option<&str>,
-) -> gepa_core::Result<(BTreeMap<String, String>, BTreeMap<String, PathBuf>)> {
+) -> ditto_core::Result<(BTreeMap<String, String>, BTreeMap<String, PathBuf>)> {
     match seed {
         None | Some(Value::Null) => {
             if candidate_kind == "file"

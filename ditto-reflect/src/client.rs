@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 /// Language model completion abstraction for offline testing and custom backends.
 pub trait LmClient {
-    fn complete(&mut self, prompt: &str) -> gepa_core::Result<String>;
+    fn complete(&mut self, prompt: &str) -> ditto_core::Result<String>;
 }
 
 /// Configuration for an OpenAI-compatible `/v1/chat/completions` endpoint.
@@ -127,7 +127,7 @@ impl OpenAiClient {
         {
             return Some(v);
         }
-        for name in ["GEPA_LM_API_KEY", "OPENAI_API_KEY"] {
+        for name in ["DITTO_LM_API_KEY", "GEPA_LM_API_KEY", "OPENAI_API_KEY"] {
             if let Ok(v) = std::env::var(name)
                 && !v.is_empty()
             {
@@ -187,7 +187,7 @@ enum SendError {
 }
 
 impl LmClient for OpenAiClient {
-    fn complete(&mut self, prompt: &str) -> gepa_core::Result<String> {
+    fn complete(&mut self, prompt: &str) -> ditto_core::Result<String> {
         let endpoint = self.endpoint();
         let api_key = self.resolve_api_key();
         let body = self.build_request_body(prompt);

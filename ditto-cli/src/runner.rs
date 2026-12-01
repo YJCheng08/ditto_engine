@@ -5,9 +5,9 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use gepa_core::{Adapter, Candidate, DataId, Engine, EvalBatch, Event, Split};
-use gepa_eval::{AnyEvaluator, Evaluator};
-use gepa_reflect::{Lineage, OpenAiClient, Reflector};
+use ditto_core::{Adapter, Candidate, DataId, Engine, EvalBatch, Event, Split};
+use ditto_eval::{AnyEvaluator, Evaluator};
+use ditto_reflect::{Lineage, OpenAiClient, Reflector};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -74,7 +74,7 @@ impl Adapter for CliAdapter {
         split: Split,
         ids: &[DataId],
         capture_traces: bool,
-    ) -> gepa_core::Result<EvalBatch> {
+    ) -> ditto_core::Result<EvalBatch> {
         let dataset = match split {
             Split::Train => &self.train_data,
             Split::Val => &self.val_data,
@@ -99,7 +99,7 @@ impl Adapter for CliAdapter {
         ids: &[DataId],
         eval: &EvalBatch,
         components: &[String],
-    ) -> gepa_core::Result<BTreeMap<String, String>> {
+    ) -> ditto_core::Result<BTreeMap<String, String>> {
         self.reflector.propose(parent, ids, eval, components)
     }
 
@@ -111,13 +111,13 @@ impl Adapter for CliAdapter {
 }
 
 /// Atomically write `bytes` to `path` via `<name>.tmp` in the same directory.
-pub fn write_atomic(path: &Path, bytes: &[u8]) -> gepa_core::Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> ditto_core::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let tmp_name = format!(
         "{}.tmp.{}",
-        path.file_name().and_then(|n| n.to_str()).unwrap_or("gepa"),
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("ditto"),
         std::process::id()
     );
     let tmp_path = path.with_file_name(tmp_name);
@@ -130,7 +130,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> gepa_core::Result<()> {
     Ok(())
 }
 
-pub fn run_task(mut task: LoadedTask, opts: RunOptions) -> gepa_core::Result<SummaryJson> {
+pub fn run_task(mut task: LoadedTask, opts: RunOptions) -> ditto_core::Result<SummaryJson> {
     fs::create_dir_all(&opts.run_dir)?;
     let log_path = opts.run_dir.join("run.log");
 
@@ -272,7 +272,7 @@ pub fn run_task(mut task: LoadedTask, opts: RunOptions) -> gepa_core::Result<Sum
     Ok(summary)
 }
 
-fn persist_checkpoint(run_dir: &Path, engine: &Engine, lineage: &Lineage) -> gepa_core::Result<()> {
+fn persist_checkpoint(run_dir: &Path, engine: &Engine, lineage: &Lineage) -> ditto_core::Result<()> {
     write_atomic(&run_dir.join("checkpoint.json"), serde_json::to_string(engine)?.as_bytes())?;
     write_atomic(&run_dir.join("lineage.json"), serde_json::to_string(lineage)?.as_bytes())?;
     let (_, best) = engine.best();
@@ -324,7 +324,7 @@ fn build_summary(engine: &Engine, best_idx: usize, test_score: Option<f64>) -> S
     }
 }
 
-pub fn status_text(run_dir: &Path, as_json: bool) -> gepa_core::Result<String> {
+pub fn status_text(run_dir: &Path, as_json: bool) -> ditto_core::Result<String> {
     let ckpt_path = run_dir.join("checkpoint.json");
     let raw = fs::read_to_string(&ckpt_path)
         .map_err(|e| format!("failed to read `{}`: {e}", ckpt_path.display()))?;
@@ -351,7 +351,7 @@ pub fn status_text(run_dir: &Path, as_json: bool) -> gepa_core::Result<String> {
         .unwrap_or_else(|| "∞".to_string());
     // Line 1 is intentionally self-contained for collapsed UI views.
     let mut out = format!(
-        "gepa status: iter={} evals={}/{} candidates={} best=#{} (val={:.4})",
+        "ditto status: iter={} evals={}/{} candidates={} best=#{} (val={:.4})",
         summary.iterations,
         summary.total_evals,
         budget_str,
@@ -383,7 +383,7 @@ pub fn status_text(run_dir: &Path, as_json: bool) -> gepa_core::Result<String> {
     Ok(out)
 }
 
-pub fn stop_run(run_dir: &Path) -> gepa_core::Result<PathBuf> {
+pub fn stop_run(run_dir: &Path) -> ditto_core::Result<PathBuf> {
     fs::create_dir_all(run_dir)?;
     let stop_file = run_dir.join("STOP");
     write_atomic(&stop_file, b"stop\n")?;
