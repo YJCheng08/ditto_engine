@@ -1,6 +1,33 @@
-# Ditto Engine (`ditto`) 使用指南
+<p align="center">
+  <img src="assets/ditto_logo.svg" alt="Ditto Engine Logo" width="480">
+</p>
 
-`ditto`（仓库 `ditto_engine`）是一个单文件跨平台进化优化器，底层基于 **GEPA（遗传帕累托反思进化）** 算法，通过“真实评估 → 大模型反思改写 → 帕累托留优”的闭环，自动改进 **LLM Agent 的系统提示词（Prompt）** 或 **源码 / GPU Kernel 文件**。它不依赖 Python `gepa` / `litellm`，也不绑定特定 Agent 工具。
+<p align="center">
+  <strong>Improve anything — prompts, code, agent workflows, GPU kernels — using LLM-based reflection and Pareto-efficient evolutionary search.</strong>
+</p>
+
+<p align="center">
+  <a href="#全流程如何配合-llm-agent-使用"><strong>全流程</strong></a> &ensp;|&ensp;
+  <a href="#1-直接使用已有编译好的-ditto-可执行文件"><strong>快速开始</strong></a> &ensp;|&ensp;
+  <a href="#2-如果你想自己搭建与手动配置"><strong>手动搭建</strong></a> &ensp;|&ensp;
+  <a href="Agent.md"><strong>Agent.md</strong></a> &ensp;|&ensp;
+  <a href="IMPLEMENTATION.md"><strong>实现说明</strong></a> &ensp;|&ensp;
+  <a href="https://github.com/YJCheng08/ditto_engine/releases"><strong>Releases</strong></a> &ensp;|&ensp;
+  <a href="https://arxiv.org/abs/2507.19457"><strong>Paper</strong></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/YJCheng08/ditto_engine/releases"><img src="https://img.shields.io/github/v/release/YJCheng08/ditto_engine?logo=rust&logoColor=white&color=9333ea" alt="Release"></a>
+  <a href="https://github.com/YJCheng08/ditto_engine/actions"><img src="https://img.shields.io/github/actions/workflow/status/YJCheng08/ditto_engine/release.yml?label=build&logo=github" alt="Build"></a>
+  <a href="https://github.com/YJCheng08/ditto_engine"><img src="https://img.shields.io/github/stars/YJCheng08/ditto_engine?style=flat&logo=github&color=181717" alt="GitHub stars"></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green?style=flat" alt="License"></a>
+</p>
+
+---
+
+**Ditto Engine（`ditto`）** 是一个单文件跨平台进化优化器，底层实现 **GEPA（遗传帕累托反思进化）** 算法。不同于把所有过程折叠成单一标量奖惩的黑盒调参，`ditto` 通过“真实评估 → 大模型阅读失败日志反思改写 → 帕累托留优”的闭环，用极少评估次数持续改进任意文本参数。
+
+**Improve anything：只要能评测，就能进化** — **Agent 系统提示词**、**工作流策略脚本**、**源码**、**GPU Kernel** 都可以直接优化；不依赖 Python `gepa` / `litellm`，也不绑定特定 Agent 工具。
 
 ## 全流程：如何配合 LLM Agent 使用
 
@@ -51,16 +78,16 @@ flowchart TD
 
 ## 1. 直接使用（已有编译好的 `ditto` 可执行文件）
 
-如果你手里已经有了编译好的 `ditto`（Windows 下为 `target/release/ditto.exe`），推荐直接交给编码 Agent（Claude Code、Cursor、Antigravity 等）跑：
+如果你手里已经有了编译好的 `ditto`（从 [GitHub Releases](https://github.com/YJCheng08/ditto_engine/releases) 下载或本机 `target/release/ditto.exe`），推荐直接交给编码 Agent（Claude Code、Cursor、Antigravity 等）跑：
 
 ### 方式一：一句话交给编码 Agent 自动完成（推荐）
 
 把 `@Agent.md` 和 `ditto` 路径交给你的编码 Agent，然后只需在对话框里说清楚 **① 数据在哪、② 怎么评估打分、③ 反思大模型接口是什么**，例如：
 
 > 请阅读 `@Agent.md`，用 `ditto` 帮我优化系统提示词。  
-> 数据在 `data/train.jsonl` 和 `data/val.jsonl`；评估时把候选作为 system prompt 发给 `http://127.0.0.1:8080/v1`（`<model-name>`）运行我的判分逻辑；反思模型也用这个地址，先测基线再跑 50 预算。
+> 数据在 `data/train.jsonl` 和 `data/val.jsonl`；评估时把候选作为 system prompt 发给 `http://127.0.0.1:8080/v1`（`<model-name>`）运行我的判分逻辑；反思模型也用这个地址，先跑 1 轮试飞校准后再跑 50 预算。
 
-编码 Agent 会按 [Agent.md](Agent.md) 自动编写评估桥接脚本和 `task.json`、先跑单样本与 `--budget 0` 预检、后台启动优化，最后把最优结果交付给你。
+编码 Agent 会按 [Agent.md](Agent.md) 自动编写评估桥接脚本和 `task.json`、先跑单样本与 1 轮试飞校准、后台启动优化，最后把最优结果交付给你。
 
 ### 方式二：直接运行现成 `task.json`
 
@@ -68,7 +95,7 @@ flowchart TD
 # 启动或断点续跑（中断后重跑同一命令自动从 checkpoint 恢复；加 --fresh 从头重跑）
 ./target/release/ditto run task.json --run-dir runs/my_task --budget 50
 
-# 随时查看进度 / 优雅停止（最优产物输出在 runs/my_task/best/ 与 summary.json）
+# 随时查看进度（含字数膨胀与门控诊断）/ 优雅停止（最优产物输出在 runs/my_task/best/ 与 summary.json）
 ./target/release/ditto status runs/my_task
 ./target/release/ditto stop runs/my_task
 ```
@@ -81,7 +108,7 @@ flowchart TD
 
 ## 2. 如果你想自己搭建与手动配置
 
-### 2.1 从源码编译与四步运行
+### 2.1 从源码编译与运行流程
 
 前置条件：Rust 工具链（`cargo`），以及任意 OpenAI 兼容聊天接口（本地/内网 SGLang、vLLM 或云端 API；仅跑 `--budget 0` 基线时无需大模型）。
 
@@ -161,16 +188,34 @@ cargo build --release -p ditto-cli
 
 ### 2.3 常用配置速查
 
-- **数据模式（`mode`）**：`single`（单题调优，无需题库）、`multi`（同题库搜索并自动隐藏 `expected` / `Expected answer` / `answer` 防抄答案）、`generalize`（默认，`train`+`val` 或只填 `pool` 自动切分）。
-- **多组件分块与交叉**：在 `seed` / `seed_files` 放多个 key 即按轮询改写；在 `engine` 加 `"merge": {"max_invocations": 5, "val_overlap_floor": 1}` 可开启共同祖先三路合并。
-- **全量谱系记忆（默认开启）**：反思自动附带历史失败 Diff、跨分支最优与子指标榜首，并拦截重复提案；设 `reflector.lineage: false` 可关闭。
-- **反思护栏与防膨胀**：`reflector.skills` 可挂参考手册或 `SKILL.md` 目录（仅给反思模型查阅）；`reflector.additional_instructions` 追加改写纪律；`reflector.max_chars` 超限时自动触发重问压缩，不硬截断。
-- **安全 Task Modify 续跑**：只修改护栏或引擎策略（`acceptance`、`component_selector`、`merge` 等）时原目录直接热更新续跑；改动题库、组件、前沿类型或 `eval.py` 算分逻辑时引擎会拦截并提示加 `--fresh` 重开。
-- **旧版 `gepa_plugin` 迁移**：直接 `ditto run old_task.json` 自动兼容，或 `ditto convert old_task.json -o task.json` 导出新格式。
-- **鉴权与代理**：API Key 依次读取 `reflector.lm.api_key` → `DITTO_LM_API_KEY` → `GEPA_LM_API_KEY` → `OPENAI_API_KEY`；访问 `localhost`、`127.*`、`10.*`、`172.16–31.*`、`192.168.*` 自动绕过系统代理。
-- **运行产物**：`runs/<name>/best/*.txt`（最优文本）、`summary.json`、`checkpoint.json`、`lineage.json`、`ruler_fingerprint.json`、`run.log`。
+| 配置项 | 说明 |
+| :--- | :--- |
+| **数据模式（`mode`）** | `single`（单题调优，无需题库）、`multi`（同题库搜索并自动隐藏 `expected` / `Expected answer` / `answer`）、`generalize`（默认，`train`+`val` 或 `pool` 自动切分） |
+| **多组件与交叉（`merge`）** | `seed` / `seed_files` 放多个 key 即按 `round_robin` 轮流改写（强耦合可切 `"all"`）；`engine` 加 `"merge": {"max_invocations": 5, "val_overlap_floor": 1}` 开启三路合并 |
+| **全量谱系记忆** | 默认开启（`reflector.lineage: false` 可关闭）：自动注入历史失败 Diff、跨分支最优与子指标榜首，并拦截重复提案 |
+| **反思护栏与防膨胀** | `reflector.skills` 挂载参考手册或 `SKILL.md` 目录（仅反思模型可见）；`reflector.additional_instructions` 追加改写纪律；`reflector.max_chars` 超限自动重问压缩 |
+| **安全 Task Modify 续跑** | 仅改护栏或引擎策略（`acceptance`、`component_selector`、`merge` 等）直接原目录热更续跑；改题库、组件、前沿类型或 `eval.py` 算分逻辑时会拦截并提示 `--fresh` |
+| **旧版迁移** | 直接 `ditto run old_task.json` 自动兼容旧版 `gepa_plugin` 配置，或 `ditto convert old_task.json -o task.json` 导出新格式 |
+| **鉴权与代理** | API Key 依次读取 `reflector.lm.api_key` → `DITTO_LM_API_KEY` → `GEPA_LM_API_KEY` → `OPENAI_API_KEY`；访问 `localhost`/`127.*`/`10.*`/`172.16–31.*`/`192.168.*` 自动绕过代理 |
+| **运行产物** | `runs/<name>/best/*.txt`（最优文本）、`summary.json`、`checkpoint.json`、`lineage.json`、`ruler_fingerprint.json`、`run.log` |
 
 ---
+
+## Citation
+
+Ditto Engine 的进化内核与反思帕累托算法基于 [GEPA](https://github.com/gepa-ai/gepa)：
+
+```bibtex
+@misc{agrawal2025gepareflectivepromptevolution,
+      title={GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning},
+      author={Lakshya A Agrawal and Shangyin Tan and Dilara Soylu and Noah Ziems and Rishi Khare and Krista Opsahl-Ong and Arnav Singhvi and Herumb Shandilya and Michael J Ryan and Meng Jiang and Christopher Potts and Koushik Sen and Alexandros G. Dimakis and Ion Stoica and Dan Klein and Matei Zaharia and Omar Khattab},
+      year={2025},
+      eprint={2507.19457},
+      archivePrefix={arXiv},
+      primaryClass={cs.CL},
+      url={https://arxiv.org/abs/2507.19457},
+}
+```
 
 ## License
 

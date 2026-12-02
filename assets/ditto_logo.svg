@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 140" width="540" height="140" role="img" aria-label="Ditto Engine Logo">
+  <defs>
+    <linearGradient id="blobGrad" x1="15%" y1="10%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#E9B8FF"/>
+      <stop offset="48%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#9333EA"/>
+    </linearGradient>
+    <linearGradient id="dittoTextGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#D946EF"/>
+    </linearGradient>
+    <linearGradient id="sparkleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    .word-engine { fill: #1E1B4B; }
+    .pill-bg { fill: #F3E8FF; stroke: #D8B4FE; }
+    .pill-text { fill: #6B21A8; }
+    .blob-shadow { fill: #4C1D95; opacity: 0.14; }
+    @media (prefers-color-scheme: dark) {
+      .word-engine { fill: #F8FAFC; }
+      .pill-bg { fill: #2E1065; stroke: #7E22CE; }
+      .pill-text { fill: #E9D5FF; }
+      .blob-shadow { fill: #000000; opacity: 0.35; }
+    }
+  </style>
+
+  <!-- Soft ground shadow -->
+  <ellipse cx="73" cy="123" rx="46" ry="7" class="blob-shadow"/>
+
+  <!-- Evolution sparkles -->
+  <path d="M 122 20 Q 124 28 132 30 Q 124 32 122 40 Q 120 32 112 30 Q 120 28 122 20 Z" fill="url(#sparkleGrad)"/>
+  <path d="M 22 92 Q 23.5 97 28 98.5 Q 23.5 100 22 105 Q 20.5 100 16 98.5 Q 20.5 97 22 92 Z" fill="url(#sparkleGrad)" opacity="0.9"/>
+
+  <!-- Ditto-inspired smiling morphing blob mascot -->
+  <path d="
+    M 46 34
+    C 48 21, 61 20, 66 30
+    C 71 33, 76 33, 81 29
+    C 87 19, 100 21, 101 35
+    C 104 44, 110 50, 119 52
+    C 130 55, 131 69, 118 73
+    C 122 83, 125 95, 121 106
+    C 117 115, 105 119, 95 115
+    C 87 119, 77 120, 69 116
+    C 60 120, 50 120, 42 115
+    C 31 119, 22 113, 22 103
+    C 22 93, 26 83, 29 74
+    C 15 70, 15 56, 27 53
+    C 37 50, 43 44, 46 34 Z"
+    fill="url(#blobGrad)" stroke="#581C87" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Jelly gloss highlight -->
+  <path d="M 48 41 C 51 34, 58 32, 62 36" fill="none" stroke="#FAF5FF" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+  <circle cx="93" cy="34" r="2.2" fill="#FAF5FF" opacity="0.7"/>
+
+  <!-- Cheeks -->
+  <ellipse cx="48" cy="67" rx="6" ry="3.2" fill="#F472B6" opacity="0.45"/>
+  <ellipse cx="98" cy="67" rx="6" ry="3.2" fill="#F472B6" opacity="0.45"/>
+
+  <!-- Iconic wide-set dot eyes & gentle smile -->
+  <circle cx="56" cy="59" r="3.4" fill="#1E1B4B"/>
+  <circle cx="90" cy="59" r="3.4" fill="#1E1B4B"/>
+  <path d="M 53 69 Q 73 79 93 69" fill="none" stroke="#1E1B4B" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Wordmark -->
+  <text x="152" y="70" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="44" font-weight="800" letter-spacing="-0.8">
+    <tspan fill="url(#dittoTextGrad)">Ditto</tspan>
+    <tspan class="word-engine" dx="8">Engine</tspan>
+  </text>
+
+  <!-- Subtitle pill -->
+  <rect x="154" y="86" width="332" height="28" rx="14" class="pill-bg" stroke-width="1.2"/>
+  <text x="320" y="104.5" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="1.1" class="pill-text">
+    IMPROVE ANYTHING · GEPA EVOLUTION
+  </text>
+</svg>
