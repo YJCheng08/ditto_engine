@@ -73,8 +73,8 @@
   </text>
 
   <!-- Subtitle pill -->
-  <rect x="154" y="86" width="332" height="28" rx="14" class="pill-bg" stroke-width="1.2"/>
-  <text x="320" y="104.5" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="1.1" class="pill-text">
-    IMPROVE ANYTHING · GEPA EVOLUTION
+  <rect x="154" y="86" width="368" height="28" rx="14" class="pill-bg" stroke-width="1.2"/>
+  <text x="338" y="104.5" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="1.0" class="pill-text">
+    IMPROVE ANYTHING · REFLECTIVE EVOLUTION
   </text>
 </svg>

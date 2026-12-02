@@ -33,7 +33,7 @@
 
 ```mermaid
 flowchart TD
-    Start["新任务：用 Ditto（GEPA）进化 Prompt 或代码"] --> InitA["0a. 立项准备（外层开发者 / 编码 Agent）<br/>定好三要素：① 初始种子 P0  ② 样本集 Train/Val  ③ 评估脚本或验收命令"]
+    Start["新任务：用 Ditto 进化 Prompt 或代码"] --> InitA["0a. 立项准备（外层开发者 / 编码 Agent）<br/>定好三要素：① 初始种子 P0  ② 样本集 Train/Val  ③ 评估脚本或验收命令"]
     InitA --> InitB["0b. Init 测基线（ditto run --budget 0）<br/>用 P0 跑完整 Val 集测出初始 score，写入帕累托池生成 #0 号祖先"]
     InitB --> Step1
 
