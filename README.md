@@ -12,8 +12,7 @@
   <a href="#2-如果你想自己搭建与手动配置"><strong>手动搭建</strong></a> &ensp;|&ensp;
   <a href="Agent.md"><strong>Agent.md</strong></a> &ensp;|&ensp;
   <a href="IMPLEMENTATION.md"><strong>实现说明</strong></a> &ensp;|&ensp;
-  <a href="https://github.com/YJCheng08/ditto_engine/releases"><strong>Releases</strong></a> &ensp;|&ensp;
-  <a href="https://arxiv.org/abs/2507.19457"><strong>Paper</strong></a>
+  <a href="https://github.com/YJCheng08/ditto_engine/releases"><strong>Releases</strong></a>
 </p>
 
 <p align="center">
@@ -25,9 +24,9 @@
 
 ---
 
-**Ditto Engine（`ditto`）** 是一个单文件跨平台进化优化器，底层实现 **GEPA（遗传帕累托反思进化）** 算法。不同于把所有过程折叠成单一标量奖惩的黑盒调参，`ditto` 通过“真实评估 → 大模型阅读失败日志反思改写 → 帕累托留优”的闭环，用极少评估次数持续改进任意文本参数。
+**Ditto Engine（`ditto`）** 是一个单文件跨平台反思进化优化器。不同于把所有过程折叠成单一标量奖惩的黑盒调参，`ditto` 通过“真实评估 → 大模型阅读失败日志反思改写 → 帕累托留优”的闭环，用极少评估次数持续改进任意文本参数。
 
-**Improve anything：只要能评测，就能进化** — **Agent 系统提示词**、**工作流策略脚本**、**源码**、**GPU Kernel** 都可以直接优化；不依赖 Python `gepa` / `litellm`，也不绑定特定 Agent 工具。
+**Improve anything：只要能评测，就能进化** — **Agent 系统提示词**、**工作流策略脚本**、**源码**、**GPU Kernel** 都可以直接优化；零 Python 运行时依赖，也不绑定特定 Agent 工具。
 
 ## 全流程：如何配合 LLM Agent 使用
 
@@ -200,22 +199,6 @@ cargo build --release -p ditto-cli
 | **运行产物** | `runs/<name>/best/*.txt`（最优文本）、`summary.json`、`checkpoint.json`、`lineage.json`、`ruler_fingerprint.json`、`run.log` |
 
 ---
-
-## Citation
-
-Ditto Engine 的进化内核与反思帕累托算法基于 [GEPA](https://github.com/gepa-ai/gepa)：
-
-```bibtex
-@misc{agrawal2025gepareflectivepromptevolution,
-      title={GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning},
-      author={Lakshya A Agrawal and Shangyin Tan and Dilara Soylu and Noah Ziems and Rishi Khare and Krista Opsahl-Ong and Arnav Singhvi and Herumb Shandilya and Michael J Ryan and Meng Jiang and Christopher Potts and Koushik Sen and Alexandros G. Dimakis and Ion Stoica and Dan Klein and Matei Zaharia and Omar Khattab},
-      year={2025},
-      eprint={2507.19457},
-      archivePrefix={arXiv},
-      primaryClass={cs.CL},
-      url={https://arxiv.org/abs/2507.19457},
-}
-```
 
 ## License
 
