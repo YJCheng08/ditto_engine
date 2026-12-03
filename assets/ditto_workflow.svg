@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 510" width="960" height="510" role="img" aria-label="Ditto Engine 全流程图">
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#D97706"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#7C3AED"/>
+    </marker>
+    <filter id="card-shadow" x="-4%" y="-6%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <style>
+    text {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    .title { font-size: 14.5px; font-weight: 700; }
+    .sub { font-size: 12px; font-weight: 500; }
+    .tag { font-size: 12px; font-weight: 700; }
+    .edge-label { font-size: 11.5px; font-weight: 700; }
+  </style>
+
+  <!-- Outer card so contrast stays crisp on both Light and Dark GitHub themes -->
+  <rect x="6" y="6" width="948" height="498" rx="18" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+
+  <!-- Top Stage: 0a -> 0b & Agent side pill -->
+  <rect x="46" y="26" width="254" height="70" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="64" y="53" class="title" fill="#1E3A8A">0a. 立项准备</text>
+  <text x="64" y="76" class="sub" fill="#1D4ED8">定种子 P0 · 题库 Train/Val · 判分脚本</text>
+
+  <line x1="300" y1="61" x2="338" y2="61" stroke="#2563EB" stroke-width="2" marker-end="url(#arrow-blue)"/>
+
+  <rect x="342" y="26" width="282" height="70" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="360" y="53" class="title" fill="#1E3A8A">0b. 基线建档与首轮试飞</text>
+  <text x="360" y="76" class="sub" fill="#1D4ED8">ditto run --max-iterations 1 · 体检校准</text>
+
+  <line x1="624" y1="61" x2="660" y2="61" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+  <rect x="662" y="31" width="254" height="60" rx="12" fill="#F1F5F9" stroke="#64748B" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="789" y="55" text-anchor="middle" class="title" fill="#334155">外层开发者 / 编码 Agent</text>
+  <text x="789" y="76" text-anchor="middle" class="sub" fill="#475569">随时 ditto status / stop 监控与暂停</text>
+
+  <!-- 0b -> Step 1 connector -->
+  <path d="M 483 96 L 483 116 L 143 116 L 143 173" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#arrow-blue)"/>
+
+  <!-- Main Loop Frame -->
+  <rect x="28" y="138" width="904" height="288" rx="16" fill="#F5F3FF" fill-opacity="0.55" stroke="#A855F7" stroke-width="1.5" stroke-dasharray="7 4"/>
+  <rect x="295" y="125" width="238" height="25" rx="12.5" fill="#EDE9FE" stroke="#9333EA" stroke-width="1.2"/>
+  <text x="414" y="141.5" text-anchor="middle" class="tag" fill="#581C87">阶段 1..N：Ditto 反思进化闭环</text>
+
+  <!-- Row 1: Step 1 -> Step 2 -> Step 3 -> Step 4 -->
+  <rect x="46" y="178" width="194" height="76" rx="12" fill="#FFFFFF" stroke="#475569" stroke-width="1.6" filter="url(#card-shadow)"/>
+  <text x="62" y="206" class="title" fill="#0F172A">1. 选父代 &amp; 抽题</text>
+  <text x="62" y="229" class="sub" fill="#475569">ditto-core · 帕累托选 P + 抽题</text>
+
+  <line x1="240" y1="216" x2="265" y2="216" stroke="#475569" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <rect x="270" y="178" width="194" height="76" rx="12" fill="#ECFEFF" stroke="#0891B2" stroke-width="1.6" filter="url(#card-shadow)"/>
+  <text x="286" y="206" class="title" fill="#164E63">2. 父代试跑</text>
+  <text x="286" y="229" class="sub" fill="#0E7490">ditto-eval · 得 before + 报错</text>
+
+  <line x1="464" y1="216" x2="489" y2="216" stroke="#475569" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <rect x="494" y="178" width="198" height="76" rx="12" fill="#FAF5FF" stroke="#9333EA" stroke-width="1.6" filter="url(#card-shadow)"/>
+  <text x="510" y="206" class="title" fill="#581C87">3. 反思定向改写</text>
+  <text x="510" y="229" class="sub" fill="#7E22CE">ditto-reflect · 日志 + Diff → P'</text>
+
+  <line x1="692" y1="216" x2="717" y2="216" stroke="#7C3AED" stroke-width="2" marker-end="url(#arrow-purple)"/>
+
+  <rect x="722" y="178" width="194" height="76" rx="12" fill="#ECFEFF" stroke="#0891B2" stroke-width="1.6" filter="url(#card-shadow)"/>
+  <text x="738" y="206" class="title" fill="#164E63">4. 子代同批复测</text>
+  <text x="738" y="229" class="sub" fill="#0E7490">ditto-eval · 重跑同批得 after</text>
+
+  <!-- Step 4 -> Step 5 Gate -->
+  <line x1="819" y1="254" x2="819" y2="297" stroke="#475569" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+  <!-- Row 2: Gate -> Accept / Reject -> Stop Check -->
+  <rect x="722" y="302" width="194" height="76" rx="12" fill="#EEF2FF" stroke="#4F46E5" stroke-width="1.7" filter="url(#card-shadow)"/>
+  <text x="819" y="332" text-anchor="middle" class="title" fill="#312E81">5. 门控判分</text>
+  <text x="819" y="356" text-anchor="middle" class="title" fill="#4338CA">after &gt; before ?</text>
+
+  <!-- Pass track -->
+  <path d="M 722 326 L 696 326 L 696 314 L 660 314" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="669" y="294" width="44" height="18" rx="9" fill="#DCFCE7"/>
+  <text x="691" y="306.5" text-anchor="middle" class="edge-label" fill="#047857">是 涨分</text>
+
+  <rect x="314" y="289" width="340" height="50" rx="11" fill="#ECFDF5" stroke="#059669" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="330" y="311" class="title" fill="#064E3B">晋级：跑完整 Val 集算总账</text>
+  <text x="330" y="330" class="sub" fill="#047857">更新多维帕累托池，原子落盘 checkpoint &amp; best/</text>
+
+  <!-- Reject track -->
+  <path d="M 722 354 L 696 354 L 696 376 L 660 376" fill="none" stroke="#D97706" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <rect x="667" y="378" width="48" height="18" rx="9" fill="#FEF3C7"/>
+  <text x="691" y="390.5" text-anchor="middle" class="edge-label" fill="#B45309">否 未涨</text>
+
+  <rect x="314" y="351" width="340" height="50" rx="11" fill="#FFFBEB" stroke="#D97706" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="330" y="373" class="title" fill="#78350F">淘汰：不入帕累托池</text>
+  <text x="330" y="392" class="sub" fill="#B45309">失败 Diff 记入 lineage.json，防下一轮重踩坑</text>
+
+  <!-- Merge tracks -> CheckStop -->
+  <path d="M 314 314 L 284 314 L 284 345 L 245 345" fill="none" stroke="#059669" stroke-width="1.9" marker-end="url(#arrow-slate)"/>
+  <path d="M 314 376 L 284 376 L 284 345" fill="none" stroke="#D97706" stroke-width="1.9"/>
+
+  <rect x="52" y="317" width="188" height="56" rx="28" fill="#FFFFFF" stroke="#475569" stroke-width="1.6" filter="url(#card-shadow)"/>
+  <text x="146" y="350" text-anchor="middle" class="title" fill="#0F172A">达到预算或目标分？</text>
+
+  <!-- Loop back (No) -->
+  <line x1="146" y1="317" x2="146" y2="259" stroke="#7C3AED" stroke-width="2" marker-end="url(#arrow-purple)"/>
+  <rect x="108" y="276" width="76" height="20" rx="10" fill="#EDE9FE"/>
+  <text x="146" y="290" text-anchor="middle" class="edge-label" fill="#6D28D9">否 · 下一轮</text>
+
+  <!-- Exit (Yes) -->
+  <line x1="146" y1="373" x2="146" y2="440" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="110" y="396" width="72" height="20" rx="10" fill="#DCFCE7"/>
+  <text x="146" y="410" text-anchor="middle" class="edge-label" fill="#047857">是 · 收敛</text>
+
+  <!-- Bottom Output -->
+  <rect x="52" y="445" width="864" height="44" rx="11" fill="#ECFDF5" stroke="#059669" stroke-width="1.6" filter="url(#card-shadow)"/>
+  <text x="484" y="472" text-anchor="middle" class="title" fill="#064E3B">交付最优产物：runs/&lt;name&gt;/best/*.txt · best_candidate.json · summary.json · lineage.json</text>
+</svg>

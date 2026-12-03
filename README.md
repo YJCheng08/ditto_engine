@@ -30,45 +30,9 @@
 
 ## 全流程：如何配合 LLM Agent 使用
 
-```mermaid
-flowchart TD
-    Start["新任务：用 Ditto 进化 Prompt 或代码"] --> InitA["0a. 立项准备（外层开发者 / 编码 Agent）<br/>定好三要素：① 初始种子 P0  ② 样本集 Train/Val  ③ 评估脚本或验收命令"]
-    InitA --> InitB["0b. Init 测基线（ditto run --budget 0）<br/>用 P0 跑完整 Val 集测出初始 score，写入帕累托池生成 #0 号祖先"]
-    InitB --> Step1
-
-    subgraph Loop ["阶段 1..N：ditto 内部单轮进化闭环（随时可 ditto status / stop）"]
-        Step1["1. 选父代 & 抽题（ditto-core）<br/>从帕累托池加权挑出父代 P + 抽出本轮小批量样本（Minibatch）"]
-        Step2["2. 父代试跑（ditto-eval）<br/>驱动被测 Agent 或隔离编译测速 → 得 before 分 + 报错日志"]
-        Step3["3. 反思改写（ditto-reflect + Lineage）<br/>拼装翻车轨迹 + 历史失败/最优分支 Diff → 反思 LLM 生成新候选 P'"]
-        Step4["4. 子代复测（ditto-eval）<br/>拿新候选 P' 重跑同一批样本 → 得 after 分"]
-        Gate{"5. 门控判分<br/>after > before ?"}
-        Reject["淘汰：不进帕累托池<br/>失败 Diff 记入 lineage.json 防重踩坑"]
-        Accept["晋级：跑完整 Val 集算总账<br/>更新多维帕累托池，原子落盘 checkpoint.json 与 best/"]
-
-        Step1 --> Step2 --> Step3 --> Step4 --> Gate
-        Gate -- "否（未涨分）" --> Reject
-        Gate -- "是（涨分）" --> Accept
-    end
-
-    Reject --> CheckStop{"达到预算或目标分?"}
-    Accept --> CheckStop
-    CheckStop -- "否（继续下一轮）" --> Step1
-    CheckStop -- "是（收敛交付）" --> Done["输出最优产物 runs/目录/best/*.txt 与 summary.json"]
-
-    classDef init fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A,stroke-width:1.5px;
-    classDef core fill:#F8FAFC,stroke:#475569,color:#0F172A,stroke-width:1.5px;
-    classDef eval fill:#ECFEFF,stroke:#0891B2,color:#164E63,stroke-width:1.5px;
-    classDef reflect fill:#FAF5FF,stroke:#9333EA,color:#581C87,stroke-width:1.5px;
-    classDef pass fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.5px;
-    classDef rej fill:#FFFBEB,stroke:#D97706,color:#78350F,stroke-width:1.5px;
-
-    class Start,Step1,Gate,CheckStop core;
-    class InitA,InitB init;
-    class Step2,Step4 eval;
-    class Step3 reflect;
-    class Accept,Done pass;
-    class Reject rej;
-```
+<p align="center">
+  <img src="assets/ditto_workflow.svg" alt="Ditto Engine 全流程图" width="900">
+</p>
 
 - 让你的编码 Agent 自动接管配置与调优：[Agent.md](Agent.md)
 - 实现原理、算法细节与源码索引：[IMPLEMENTATION.md](IMPLEMENTATION.md)
