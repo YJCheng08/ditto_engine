@@ -1,6 +1,6 @@
 {
   "name": "ditto",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Evolutionary Pareto optimizer (Ditto Engine) for LLM agent system prompts, source code, and GPU kernels.",
   "repository": "https://github.com/YJCheng08/ditto_engine"
 }
