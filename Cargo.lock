@@ -178,6 +178,8 @@ name = "ditto-eval"
 version = "0.2.0"
 dependencies = [
  "ditto-core",
+ "ditto-reflect",
+ "native-tls",
  "serde",
  "serde_json",
  "ureq",
@@ -188,6 +190,7 @@ name = "ditto-reflect"
 version = "0.2.0"
 dependencies = [
  "ditto-core",
+ "native-tls",
  "serde",
  "serde_json",
  "ureq",
