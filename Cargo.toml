@@ -14,4 +14,6 @@ ditto-eval = { path = "ditto-eval" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 ureq = { version = "2.12", default-features = false, features = ["native-tls"] }
+# ureq's native-tls feature needs an explicit connector; OS cert store trusts corporate CAs.
+native-tls = "0.2"
 clap = { version = "4", features = ["derive"] }

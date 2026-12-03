@@ -1,4 +1,4 @@
-//! OpenAI-compatible HTTP reflection client (`ureq` synchronous transport).
+//! Reflection HTTP client: OpenAI-compatible chat completions or Anthropic Messages (`ureq` synchronous transport).
 
 use std::thread;
 use std::time::Duration;
@@ -11,10 +11,22 @@ pub trait LmClient {
     fn complete(&mut self, prompt: &str) -> ditto_core::Result<String>;
 }
 
-/// Configuration for an OpenAI-compatible `/v1/chat/completions` endpoint.
+/// Wire protocol of the reflection endpoint.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LmApi {
+    /// `POST {base_url}/chat/completions`, `Authorization: Bearer`.
+    #[default]
+    Openai,
+    /// `POST {base_url}/messages`, `x-api-key` + `anthropic-version`.
+    Anthropic,
+}
+
+/// Configuration for an OpenAI-compatible or Anthropic Messages endpoint.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LmConfig {
+    pub api: LmApi,
     pub model: String,
     pub base_url: String,
     pub api_key: Option<String>,
@@ -29,6 +41,7 @@ pub struct LmConfig {
 impl Default for LmConfig {
     fn default() -> Self {
         Self {
+            api: LmApi::Openai,
             model: "default".to_string(),
             base_url: "http://127.0.0.1:8080/v1".to_string(),
             api_key: None,
@@ -48,13 +61,25 @@ pub fn is_loopback_url(url: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host == "::1" || is_loopback_v4(host)
 }
 
-/// Returns true if `url` targets a loopback or RFC1918 private address that should bypass HTTP proxies.
+/// Returns true if `url` should skip HTTP proxies: loopback, RFC1918, or matched by `NO_PROXY`
+/// (ureq 2 reads `HTTPS_PROXY` but ignores `NO_PROXY`).
 pub fn should_bypass_proxy(url: &str) -> bool {
     let host = extract_host(url);
+    let no_proxy = std::env::var("NO_PROXY").or_else(|_| std::env::var("no_proxy")).unwrap_or_default();
     host.eq_ignore_ascii_case("localhost")
         || host == "::1"
         || is_loopback_v4(host)
         || is_rfc1918_v4(host)
+        || no_proxy_matches(&no_proxy, host)
+}
+
+/// curl-style `NO_PROXY` match: `*`, exact host, or domain suffix (`corp.com`, `.corp.com`, `*.corp.com`).
+fn no_proxy_matches(no_proxy: &str, host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    no_proxy.split(',').map(|e| e.trim().to_ascii_lowercase()).any(|e| {
+        let domain = e.trim_start_matches('*').trim_start_matches('.');
+        e == "*" || (!domain.is_empty() && (host == domain || host.ends_with(&format!(".{domain}"))))
+    })
 }
 
 fn extract_host(url: &str) -> &str {
@@ -104,16 +129,22 @@ impl OpenAiClient {
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(config.timeout_secs.max(1)))
             .try_proxy_from_env(!should_bypass_proxy(&config.base_url))
+            // ponytail: panics if the OS TLS stack is unusable; make `new` fallible if that ever happens in practice.
+            .tls_connector(std::sync::Arc::new(native_tls::TlsConnector::new().expect("init OS TLS")))
             .build();
         Self { config, agent }
     }
 
     fn endpoint(&self) -> String {
         let base = self.config.base_url.trim_end_matches('/');
-        if base.ends_with("/chat/completions") {
+        let suffix = match self.config.api {
+            LmApi::Openai => "/chat/completions",
+            LmApi::Anthropic => "/messages",
+        };
+        if base.ends_with(suffix) {
             base.to_string()
         } else {
-            format!("{base}/chat/completions")
+            format!("{base}{suffix}")
         }
     }
 
@@ -127,7 +158,11 @@ impl OpenAiClient {
         {
             return Some(v);
         }
-        for name in ["DITTO_LM_API_KEY", "GEPA_LM_API_KEY", "OPENAI_API_KEY"] {
+        let vendor = match self.config.api {
+            LmApi::Openai => "OPENAI_API_KEY",
+            LmApi::Anthropic => "ANTHROPIC_API_KEY",
+        };
+        for name in ["DITTO_LM_API_KEY", "GEPA_LM_API_KEY", vendor] {
             if let Ok(v) = std::env::var(name)
                 && !v.is_empty()
             {
@@ -138,6 +173,21 @@ impl OpenAiClient {
     }
 
     fn build_request_body(&self, prompt: &str) -> String {
+        if self.config.api == LmApi::Anthropic {
+            let mut payload = json!({
+                "model": self.config.model,
+                // Anthropic requires max_tokens; 8192 fits every current Claude model.
+                "max_tokens": self.config.max_tokens.unwrap_or(8192),
+                "messages": [{ "role": "user", "content": prompt }],
+            });
+            if let Some(sys) = self.config.system_prompt.as_ref().filter(|s| !s.is_empty()) {
+                payload["system"] = json!(sys);
+            }
+            if let Some(temp) = self.config.temperature {
+                payload["temperature"] = json!(temp);
+            }
+            return payload.to_string();
+        }
         let mut messages = Vec::new();
         if let Some(sys) = self.config.system_prompt.as_ref().filter(|s| !s.is_empty()) {
             messages.push(json!({ "role": "system", "content": sys }));
@@ -159,13 +209,25 @@ impl OpenAiClient {
 
     fn send_once(&self, endpoint: &str, api_key: Option<&str>, body: &str) -> Result<String, SendError> {
         let mut req = self.agent.post(endpoint).set("Content-Type", "application/json");
+        let anthropic = self.config.api == LmApi::Anthropic;
+        if anthropic {
+            req = req.set("anthropic-version", "2023-06-01");
+        }
         if let Some(key) = api_key {
-            req = req.set("Authorization", &format!("Bearer {key}"));
+            req = if anthropic {
+                req.set("x-api-key", key)
+            } else {
+                req.set("Authorization", &format!("Bearer {key}"))
+            };
         }
         match req.send_string(body) {
             Ok(resp) => {
                 let text = resp.into_string().map_err(|e| SendError::Retryable(e.to_string()))?;
-                parse_completion_content(&text).map_err(SendError::Fatal)
+                if anthropic {
+                    parse_anthropic_content(&text).map_err(SendError::Fatal)
+                } else {
+                    parse_completion_content(&text).map_err(SendError::Fatal)
+                }
             }
             Err(ureq::Error::Status(code, resp)) => {
                 let body_snippet = resp.into_string().unwrap_or_default();
@@ -235,5 +297,82 @@ fn parse_completion_content(raw_json: &str) -> Result<String, String> {
             }
         }
         other => Err(format!("unexpected content type in LM response: {other}")),
+    }
+}
+
+/// Join the `text` blocks of an Anthropic Messages response (skips `thinking`/`tool_use`).
+fn parse_anthropic_content(raw_json: &str) -> Result<String, String> {
+    let val: Value = serde_json::from_str(raw_json).map_err(|e| format!("invalid JSON from LM: {e}"))?;
+    let blocks = val
+        .get("content")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("missing content[] in Anthropic response: {raw_json}"))?;
+    let joined: String = blocks
+        .iter()
+        .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+        .filter_map(|b| b.get("text").and_then(Value::as_str))
+        .collect();
+    if joined.is_empty() {
+        Err(format!("no text blocks in Anthropic response (max_tokens exhausted?): {raw_json}"))
+    } else {
+        Ok(joined)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn anthropic_request_and_response() {
+        let c = OpenAiClient::new(LmConfig {
+            api: LmApi::Anthropic,
+            base_url: "https://api.anthropic.com/v1/".into(),
+            model: "claude-sonnet-4-5".into(),
+            system_prompt: Some("sys".into()),
+            ..Default::default()
+        });
+        assert_eq!(c.endpoint(), "https://api.anthropic.com/v1/messages");
+        let body: Value = serde_json::from_str(&c.build_request_body("hi")).unwrap();
+        assert_eq!(body["system"], "sys");
+        assert_eq!(body["max_tokens"], 8192);
+        assert_eq!(body["messages"][0]["content"], "hi");
+
+        let raw = r#"{"content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"a"},{"type":"text","text":"b"}]}"#;
+        assert_eq!(parse_anthropic_content(raw).unwrap(), "ab");
+        assert!(parse_anthropic_content(r#"{"content":[]}"#).is_err());
+
+        let cfg: LmConfig = serde_json::from_str(r#"{"api":"anthropic"}"#).unwrap();
+        assert_eq!(cfg.api, LmApi::Anthropic);
+        assert_eq!(serde_json::from_str::<LmConfig>("{}").unwrap().api, LmApi::Openai);
+    }
+
+    #[test]
+    fn no_proxy_matching() {
+        let np = " *.corp.com, localhost,127.0.0.1";
+        assert!(no_proxy_matches(np, "llm.corp.com"));
+        assert!(no_proxy_matches(np, "corp.com"));
+        assert!(!no_proxy_matches(np, "api.anthropic.com"));
+        assert!(!no_proxy_matches(np, "notcorp.com"));
+        assert!(no_proxy_matches(".example.org", "a.example.org"));
+        assert!(no_proxy_matches("*", "anything"));
+        assert!(!no_proxy_matches("", "anything"));
+    }
+
+    /// Live smoke: `DITTO_LIVE_BASE_URL=... DITTO_LIVE_MODEL=... DITTO_LM_API_KEY=... cargo test -p ditto-reflect live -- --ignored`
+    #[test]
+    #[ignore]
+    fn live_anthropic_endpoint() {
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k}"));
+        let mut c = OpenAiClient::new(LmConfig {
+            api: LmApi::Anthropic,
+            base_url: env("DITTO_LIVE_BASE_URL"),
+            model: env("DITTO_LIVE_MODEL"),
+            max_tokens: Some(64),
+            temperature: None, // Claude 4.6+/5 reject `temperature`
+            ..Default::default()
+        });
+        let reply = c.complete("Reply with exactly: pong").unwrap();
+        assert!(reply.to_lowercase().contains("pong"), "{reply}");
     }
 }

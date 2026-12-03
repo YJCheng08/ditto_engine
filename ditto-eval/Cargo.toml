@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 ditto-core.workspace = true
+ditto-reflect.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+native-tls.workspace = true

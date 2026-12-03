@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 
 use ditto_core::{Candidate, DataId, EvalBatch, Split};
 
-pub use client::{LmClient, LmConfig, OpenAiClient, is_loopback_url, should_bypass_proxy};
+pub use client::{LmApi, LmClient, LmConfig, OpenAiClient, is_loopback_url, should_bypass_proxy};
 pub use extract::{extract_code_block, strip_thinking};
 pub use lineage::{EvalRecord, Lineage};
 pub use template::{PromptConfig, format_feedback, render_prompt, render_prompt_with_lineage};

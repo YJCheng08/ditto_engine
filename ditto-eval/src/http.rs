@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use ditto_core::{Candidate, DataId, Split};
+use ditto_reflect::should_bypass_proxy;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -41,37 +42,6 @@ impl Default for HttpEvalConfig {
     }
 }
 
-fn should_bypass_proxy(url: &str) -> bool {
-    let without_scheme = url
-        .split_once("://")
-        .map(|(_, rest)| rest)
-        .unwrap_or(url);
-    let authority = without_scheme.split('/').next().unwrap_or("");
-    let host_port = authority.rsplit('@').next().unwrap_or(authority);
-    let host = if let Some(rest) = host_port.strip_prefix('[') {
-        rest.split(']').next().unwrap_or("")
-    } else {
-        host_port.split(':').next().unwrap_or("")
-    };
-    if host.eq_ignore_ascii_case("localhost") || host == "::1" {
-        return true;
-    }
-    let mut parts = host.split('.');
-    if let (Some(a), Some(b), Some(_), Some(_), None) = (
-        parts.next().and_then(|s| s.parse::<u8>().ok()),
-        parts.next().and_then(|s| s.parse::<u8>().ok()),
-        parts.next().and_then(|s| s.parse::<u8>().ok()),
-        parts.next().and_then(|s| s.parse::<u8>().ok()),
-        parts.next(),
-    ) {
-        return a == 127
-            || a == 10
-            || (a == 172 && (16..=31).contains(&b))
-            || (a == 192 && b == 168);
-    }
-    false
-}
-
 pub(crate) fn eval_one(
     cfg: &HttpEvalConfig,
     candidate: &Candidate,
@@ -87,6 +57,9 @@ pub(crate) fn eval_one(
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(cfg.timeout_secs.max(1)))
         .try_proxy_from_env(!should_bypass_proxy(&cfg.url))
+        .tls_connector(std::sync::Arc::new(
+            native_tls::TlsConnector::new().map_err(|e| format!("TLS init failed: {e}"))?,
+        ))
         .build();
 
     let payload = json!({

@@ -163,7 +163,7 @@ cargo build --release -p ditto-cli
 | **Reflection Guardrails & Anti-bloat** | Attach reference docs or `SKILL.md` dirs via `reflector.skills` (visible only to the reflector LM); enforce constraints via `reflector.additional_instructions`; auto-compress when exceeding `reflector.max_chars` |
 | **Safe Task Modify Resume** | Changes limited to guardrails or engine policies (`acceptance`, `component_selector`, `merge`, etc.) hot-resume in place; dataset, component, frontier-type, or `eval.py` scoring changes are guarded and prompt `--fresh` |
 | **Legacy Migration** | `ditto run old_task.json` auto-loads legacy `gepa_plugin` configs, or run `ditto convert old_task.json -o task.json` to migrate explicitly |
-| **Auth & Proxy Bypass** | API keys resolve in order: `reflector.lm.api_key` → `DITTO_LM_API_KEY` → `GEPA_LM_API_KEY` → `OPENAI_API_KEY`; loopback/private addresses (`localhost`, `127.*`, `10.*`, `172.16–31.*`, `192.168.*`) bypass system proxies automatically |
+| **Auth & Proxy Bypass** | `reflector.lm.api`: `"openai"` (default, `/chat/completions`) or `"anthropic"` (`/messages`, e.g. `base_url: "https://api.anthropic.com/v1"`; Claude 4.6+/5 reject `temperature`, so set `"temperature": null`). API keys resolve in order: `reflector.lm.api_key` → `api_key_env` → `DITTO_LM_API_KEY` → `GEPA_LM_API_KEY` → `OPENAI_API_KEY` (`ANTHROPIC_API_KEY` when `api` is `anthropic`); loopback/private addresses (`localhost`, `127.*`, `10.*`, `172.16–31.*`, `192.168.*`) bypass system proxies automatically |
 | **Run Artifacts** | `runs/<name>/best/*.txt` (best artifacts), `summary.json`, `checkpoint.json`, `lineage.json`, `ruler_fingerprint.json`, `run.log` |
 
 ---
